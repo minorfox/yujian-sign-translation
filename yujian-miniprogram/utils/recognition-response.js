@@ -1,7 +1,16 @@
-// Validate the existing TranslateResponse protocol before displaying a result.
-function parseRecognitionResponse(response) {
+// Validate the TranslateResponse protocol before displaying a result.
+function parseRecognitionEnvelope(response) {
   if (!response || !Number.isInteger(response.statusCode) ||
       response.statusCode < 200 || response.statusCode >= 300) {
+    if (response && response.statusCode === 429) {
+      throw new Error('当前识别请求较多，请稍后再试');
+    }
+    if (response && response.statusCode === 413) {
+      throw new Error('上传视频超过大小限制，请缩短或压缩后重试');
+    }
+    if (response && response.statusCode === 401) {
+      throw new Error('服务访问鉴权失败，请检查配置');
+    }
     throw new Error('识别服务请求失败，请稍后重试');
   }
   let body;
@@ -19,7 +28,14 @@ function parseRecognitionResponse(response) {
   if (typeof body.text !== 'string' || !body.text.trim()) {
     throw new Error('未返回有效识别文字，请重试');
   }
-  return body.text.trim();
+  const warnings = Array.isArray(body.warnings)
+    ? body.warnings.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim())
+    : [];
+  return { text: body.text.trim(), warnings };
 }
 
-module.exports = { parseRecognitionResponse };
+function parseRecognitionResponse(response) {
+  return parseRecognitionEnvelope(response).text;
+}
+
+module.exports = { parseRecognitionResponse, parseRecognitionEnvelope };

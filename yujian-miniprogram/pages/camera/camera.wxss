@@ -228,11 +228,120 @@ camera {
 }
 
 /* 视频预览 */
-#recordedVideo {
+.preview-layer {
   position: absolute;
   inset: 0;
   z-index: 200;
   background: #000;
+  display: flex;
+  flex-direction: column;
+}
+
+#recordedVideo {
+  flex: 1;
+  width: 100%;
+  background: #000;
+}
+
+.preview-actions {
+  display: flex;
+  gap: 24rpx;
+  padding: 28rpx 36rpx calc(36rpx + env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.preview-btn {
+  flex: 1;
+  height: 92rpx;
+  line-height: 92rpx;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  border: none;
+}
+
+.preview-btn.retake {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.preview-btn.confirm {
+  background: #4F806F;
+  color: #fff;
+}
+
+.framing-guide {
+  position: absolute;
+  left: 48rpx;
+  right: 48rpx;
+  top: 320rpx;
+  bottom: 290rpx;
+  z-index: 90;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.framing-box {
+  width: 100%;
+  flex: 1;
+  border: 2rpx dashed rgba(255, 255, 255, 0.5);
+  border-radius: 28rpx;
+  margin-bottom: 16rpx;
+}
+
+.framing-tip {
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 22rpx;
+  text-align: center;
+}
+
+.round-text {
+  color: #fff;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.camera-permission-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 150;
+  background: #111;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 64rpx;
+  text-align: center;
+  gap: 24rpx;
+}
+
+.permission-title {
+  font-size: 36rpx;
+  font-weight: 600;
+}
+
+.permission-desc {
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.6;
+}
+
+.permission-btn {
+  margin-top: 12rpx;
+  padding: 0 48rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 999rpx;
+  background: #4F806F;
+  color: #fff;
+  font-size: 28rpx;
 }
 
 /* ===== 无障碍样式 ===== */

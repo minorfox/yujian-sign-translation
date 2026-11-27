@@ -1,5 +1,6 @@
 // 首次启动引导页面
 const { i18n, t, setLanguage } = require('../../i18n/index')
+const settingsManager = require('../../utils/settings-manager')
 
 Page({
   data: {
@@ -76,10 +77,15 @@ Page({
   initSystemInfo() {
     try {
       const windowInfo = wx.getWindowInfo();
+      const totalHeight = windowInfo.screenHeight || windowInfo.windowHeight || 0;
+      const safeBottom = windowInfo.safeArea && Number.isFinite(windowInfo.safeArea.bottom)
+        ? Math.max(0, totalHeight - windowInfo.safeArea.bottom)
+        : 20;
+      const app = typeof getApp === 'function' ? getApp() : null;
       this.setData({
         statusBarHeight: windowInfo.statusBarHeight || 44,
-        safeAreaBottom: windowInfo.safeArea?.bottom ?
-          windowInfo.safeArea.bottom - windowInfo.windowHeight : 34
+        safeAreaBottom: safeBottom,
+        _pageClasses: app && typeof app.getPageClasses === 'function' ? app.getPageClasses() : ''
       });
     } catch (e) {
       console.log('获取系统信息失败，使用默认值');
@@ -176,8 +182,12 @@ Page({
 
     // 保存设置
     try {
-      wx.setStorageSync('app_language_v1', selectedLang); // i18n使用的键
-      wx.setStorageSync('app_settings_v1', { language: selectedLang, mode: selectedMode, fontSize: 'medium', highContrast: false, reduceMotion: false });
+      settingsManager.init();
+      setLanguage(selectedLang);
+      settingsManager.set({
+        language: selectedLang,
+        mode: selectedMode
+      });
       wx.setStorageSync('has_onboarded', true);
 
       // 触觉反馈

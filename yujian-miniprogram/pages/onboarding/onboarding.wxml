@@ -1,5 +1,5 @@
 <!-- 首次启动引导页面 -->
-<view class="onboarding-page">
+<view class="onboarding-page {{_pageClasses}}">
   <!-- 状态栏占位 -->
   <view class="status-bar" style="height: {{statusBarHeight}}px;"></view>
 

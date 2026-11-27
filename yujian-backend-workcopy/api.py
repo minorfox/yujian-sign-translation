@@ -24,9 +24,19 @@ from random import random
 from fastapi import FastAPI, File, UploadFile, Form
 from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel
+import asyncio
 from readiness import require_translation_assets, translation_ready
 from local_pose import local_pose_options
 from media_limits import saved_upload, read_video_frames, MediaLimitError, MAX_FRAME_PIXELS
+from runtime_guard import (
+    AsyncTaskStore,
+    InferenceGuard,
+    InferenceTimeoutError,
+    QueueFullError,
+    RequestProtectionMiddleware,
+    select_frame_indices,
+    select_primary_box,
+)
 
 # 导入 语见 相关模块
 from models import Uni_Sign
@@ -106,12 +116,15 @@ class SignLanguageTranslator:
 
         # 初始化姿态提取器
         self.wholebody = None
+        self.pose_device = "cpu"
         if Wholebody is not None:
+            pose_opts = local_pose_options()
+            self.pose_device = pose_opts.get("device", "cpu")
             self.wholebody = Wholebody(
                 to_openpose=False,
                 mode="lightweight",
                 backend="onnxruntime",
-                **local_pose_options()
+                **pose_opts
             )
 
         print(f"模型加载完成，使用设备: {device}")
@@ -204,36 +217,55 @@ class SignLanguageTranslator:
 
         return model
 
-    def _extract_frame_pose(self, frame):
+    def _extract_frame_pose(self, frame, multi_person_mode: str = 'strict'):
         # RTMLib otherwise guesses a full-image pose when no person is detected.
         boxes = self.wholebody.det_model(frame)
-        if len(boxes) != 1:
-            raise MediaLimitError('请确保画面中有且只有一位手语使用者')
+        if len(boxes) == 0:
+            if multi_person_mode == 'strict':
+                raise MediaLimitError('请确保画面中有且只有一位手语使用者')
+            return None, None, 'empty'
+        status = 'ok'
+        if len(boxes) > 1:
+            if multi_person_mode == 'strict':
+                raise MediaLimitError('请确保画面中有且只有一位手语使用者')
+            boxes = select_primary_box(boxes)
+            status = 'multi'
         keypoints, scores = self.wholebody.pose_model(frame, bboxes=boxes)
         if keypoints.shape != (1, 133, 2) or scores.shape != (1, 133):
             raise MediaLimitError('姿态数据格式不匹配')
         if not np.isfinite(keypoints).all() or not np.isfinite(scores).all():
             raise MediaLimitError('姿态数据无效')
-        return keypoints, scores
+        return keypoints, scores, status
 
     def extract_pose_from_video(self, video_path: str, max_workers: int = 1):
         """
         从视频中提取姿态关键点
 
-        如果设置了 target_fps，会按目标帧率采样；否则读取所有帧
+        支持姿态提取前按 max_length 确定性预抽帧，并对实拍视频首尾空帧/背景路人做可控容错。
         """
         if self.wholebody is None:
             raise RuntimeError("rtmlib 未安装，无法提取姿态")
 
-        data = {"keypoints": [], "scores": []}
+        data = {"keypoints": [], "scores": [], "warnings": []}
 
         vid_data = read_video_frames(cv2.VideoCapture(video_path), cv2, self.target_fps)
+        pre_downsample = os.environ.get("PRE_POSE_DOWNSAMPLE", "true").lower() == "true"
+        if pre_downsample and len(vid_data) > self.max_length:
+            indices = select_frame_indices(
+                len(vid_data), self.max_length, seed=getattr(self.args, "seed", 42)
+            )
+            vid_data = [vid_data[i] for i in indices]
+
+        multi_mode = os.environ.get("POSE_MULTI_PERSON_MODE", "primary").strip().lower()
+        min_valid_ratio = float(os.environ.get("MIN_VALID_POSE_RATIO", "0.5"))
 
         def process_frame(frame):
             frame = np.uint8(frame)
-            keypoints, scores = self._extract_frame_pose(frame)
+            keypoints, scores, status = self._extract_frame_pose(frame, multi_person_mode=multi_mode)
+            if keypoints is None:
+                return None, None, None, status
             H, W, C = frame.shape
-            return keypoints, scores, [W, H]
+            return keypoints, scores, [W, H], status
 
         results = []
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -241,9 +273,27 @@ class SignLanguageTranslator:
             for f in tqdm(futures, desc="处理视频帧", total=len(vid_data)):
                 results.append(f.result())
 
-        for keypoints, scores, w_h in results:
+        skipped_empty = 0
+        multi_frames = 0
+        for keypoints, scores, w_h, status in results:
+            if keypoints is None:
+                skipped_empty += 1
+                continue
+            if status == 'multi':
+                multi_frames += 1
             data['keypoints'].append(keypoints / np.array(w_h)[None, None])
             data['scores'].append(scores)
+
+        valid_count = len(data['keypoints'])
+        total_count = len(results)
+        if valid_count == 0:
+            raise MediaLimitError('未检测到有效手语使用者，请确保人物清晰入镜')
+        if total_count > 0 and (valid_count / total_count) < min_valid_ratio:
+            raise MediaLimitError('有效人物画面占比过低，请保持上半身与双手稳定入镜')
+        if skipped_empty > 0:
+            data['warnings'].append(f'已跳过 {skipped_empty} 帧未检测到人物的画面')
+        if multi_frames > 0:
+            data['warnings'].append(f'检测到多人画面（{multi_frames} 帧），已自动聚焦主体人物')
 
         return data
 
@@ -260,7 +310,7 @@ class SignLanguageTranslator:
         if frame.shape[0] * frame.shape[1] > MAX_FRAME_PIXELS:
             raise MediaLimitError('图片分辨率超过限制')
         frame = np.uint8(frame)
-        keypoints, scores = self._extract_frame_pose(frame)
+        keypoints, scores, _ = self._extract_frame_pose(frame, multi_person_mode='strict')
         H, W, C = frame.shape
 
         data = {
@@ -312,15 +362,10 @@ class SignLanguageTranslator:
                 for i in range(len(output)):
                     tgt_pres.append(output[i])
 
-            # 解码结果
+            # 解码结果（避免硬编码固定长度填充导致超长输出崩溃）
             tokenizer = self.model.mt5_tokenizer
-            padding_value = tokenizer.eos_token_id
-
-            pad_tensor = torch.ones(150 - len(tgt_pres[0])).to(self.device) * padding_value
-            tgt_pres[0] = torch.cat((tgt_pres[0], pad_tensor.long()), dim=0)
-
-            from torch.nn.utils.rnn import pad_sequence
-            tgt_pres = pad_sequence(tgt_pres, batch_first=True, padding_value=padding_value)
+            if not tgt_pres:
+                return ""
             tgt_pres = tokenizer.batch_decode(tgt_pres, skip_special_tokens=True)
 
             result = tgt_pres[0] if tgt_pres else ""
@@ -831,8 +876,9 @@ class EmoLLMEngine:
 app = FastAPI(
     title="语见 手语翻译服务",
     description="支持图片/视频转文字的手语翻译 API",
-    version="1.0.0"
+    version="2.1.0"
 )
+app.add_middleware(RequestProtectionMiddleware)
 
 # 全局翻译器实例
 translator: Optional[SignLanguageTranslator] = None
@@ -843,11 +889,25 @@ tts_engine: Optional[TTSEngine] = None
 # 全局 EmoLLM 引擎实例
 emollm_engine: Optional[EmoLLMEngine] = None
 
+# 推理执行保护（单 GPU 串行化、不阻塞事件循环、队列与超时上限）与异步任务存储
+inference_guard = InferenceGuard()
+async_task_store = AsyncTaskStore()
+
 
 class TranslateResponse(BaseModel):
     success: bool
     text: str
     message: str
+    warnings: list[str] = []
+
+
+class AsyncTaskResponse(BaseModel):
+    success: bool
+    task_id: str
+    status: str
+    text: str = ""
+    message: str = ""
+    warnings: list[str] = []
 
 
 class TTSResponse(BaseModel):
@@ -951,18 +1011,43 @@ async def startup_event():
         print("EmoLLM 引擎已跳过")
 
 
+@app.on_event("shutdown")
+async def shutdown_event():
+    inference_guard.shutdown()
+
+
+def _run_video_translation_sync(tmp_path: str):
+    pose_data = translator.extract_pose_from_video(tmp_path)
+    warnings = list(pose_data.get("warnings", [])) if isinstance(pose_data, dict) else []
+    result_text = (translator.translate(pose_data, video_path=tmp_path) or "").strip()
+    if not result_text:
+        raise MediaLimitError("未识别到有效手语内容，请调整光线与动作后重试")
+    return result_text, warnings
+
+
+def _run_image_translation_sync(tmp_path: str):
+    pose_data = translator.extract_pose_from_image(tmp_path)
+    result_text = (translator.translate(pose_data, video_path=tmp_path) or "").strip()
+    if not result_text:
+        raise MediaLimitError("未识别到有效手语内容，请调整光线与手势后重试")
+    return result_text
+
+
 @app.get("/")
 async def root():
     """根路径，返回服务信息"""
     return {
-        "service": "语见 手语翻译 + EmoLLM 心理咨询服务",
-        "version": "2.0.0",
+        "service": "语见 手语翻译服务",
+        "version": "2.1.0",
         "endpoints": [
-            "/translate/video - 上传视频进行手语翻译",
+            "/translate/video - 上传视频进行手语翻译（同步）",
+            "/translate/video/async - 上传视频异步翻译并立即返回 task_id",
+            "/translate/tasks/{task_id} - 查询异步翻译任务状态",
             "/translate/image - 上传图片进行手语翻译",
             "/tts - 文本转语音",
             "/tts/voices - 获取音色列表",
-            "/chat - EmoLLM 心理咨询对话"
+            "/health - 服务健康检查",
+            "/ready - 推理就绪检查"
         ]
     }
 
@@ -972,9 +1057,7 @@ async def translate_video(
     file: UploadFile = File(..., description="视频文件（mp4/avi/mov等格式）"),
 ):
     """
-    上传视频文件进行手语翻译
-
-    - **file**: 视频文件，支持 mp4, avi, mov 等常见格式
+    上传视频文件进行手语翻译（非阻塞工作线程执行，串行保护 GPU）
     """
     if not translation_ready(translator):
         return TranslateResponse(
@@ -985,23 +1068,121 @@ async def translate_video(
 
     try:
         async with saved_upload(file, 'video') as tmp_path:
-            # 提取姿态
-            print(f"正在提取视频姿态: {file.filename}")
-            pose_data = translator.extract_pose_from_video(tmp_path)
-
-            # 执行翻译（传入视频路径以支持RGB模式）
-            print("正在执行翻译...")
-            result_text = translator.translate(pose_data, video_path=tmp_path)
-
+            result_text, warnings = await inference_guard.run(_run_video_translation_sync, tmp_path)
             return TranslateResponse(
                 success=True,
                 text=result_text,
-                message="翻译成功"
+                message="翻译成功",
+                warnings=warnings,
             )
+    except QueueFullError as e:
+        return JSONResponse(status_code=429, content={"success": False, "text": "", "message": str(e), "warnings": []})
+    except InferenceTimeoutError as e:
+        return JSONResponse(status_code=504, content={"success": False, "text": "", "message": str(e), "warnings": []})
     except MediaLimitError as e:
         return TranslateResponse(success=False, text='', message=str(e))
     except Exception:
         return TranslateResponse(success=False, text='', message='翻译失败，请稍后重试')
+
+
+@app.post("/translate/video/async", response_model=AsyncTaskResponse)
+async def translate_video_async(
+    file: UploadFile = File(..., description="视频文件（mp4/avi/mov等格式）"),
+):
+    """上传视频并异步执行翻译，避免客户端长连接超时。"""
+    if not translation_ready(translator):
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "task_id": "", "status": "failed", "text": "", "message": "翻译服务尚未就绪", "warnings": []},
+        )
+
+    stats = inference_guard.stats()
+    if (stats["active"] + stats["queued"]) >= stats["max_queue"] + 1:
+        return JSONResponse(
+            status_code=429,
+            content={"success": False, "task_id": "", "status": "failed", "text": "", "message": "当前排队请求较多，请稍后重试", "warnings": []},
+        )
+
+    tmp_path = None
+    try:
+        # Save upload to an owned temp path so background task manages its cleanup lifecycle.
+        async with saved_upload(file, 'video') as staged_path:
+            suffix = Path(staged_path).suffix or ".mp4"
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as owned:
+                tmp_path = owned.name
+                with open(staged_path, "rb") as src:
+                    while True:
+                        chunk = src.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        owned.write(chunk)
+    except MediaLimitError as e:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "task_id": "", "status": "failed", "text": "", "message": str(e), "warnings": []},
+        )
+    except Exception:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "task_id": "", "status": "failed", "text": "", "message": "接收视频失败，请重试", "warnings": []},
+        )
+
+    record = async_task_store.create()
+    task_id = record["task_id"]
+
+    async def _worker(tid: str, media_path: str):
+        try:
+            async_task_store.update(tid, status="processing", message="正在提取姿态并翻译")
+            result_text, warnings = await inference_guard.run(_run_video_translation_sync, media_path)
+            async_task_store.update(
+                tid,
+                status="completed",
+                success=True,
+                text=result_text,
+                message="翻译成功",
+                warnings=warnings,
+            )
+        except (QueueFullError, InferenceTimeoutError, MediaLimitError) as e:
+            async_task_store.update(tid, status="failed", success=False, text="", message=str(e))
+        except Exception:
+            async_task_store.update(tid, status="failed", success=False, text="", message="翻译失败，请稍后重试")
+        finally:
+            if media_path and os.path.exists(media_path):
+                try:
+                    os.unlink(media_path)
+                except OSError:
+                    pass
+
+    asyncio.create_task(_worker(task_id, tmp_path))
+    return AsyncTaskResponse(
+        success=True,
+        task_id=task_id,
+        status="queued",
+        message="任务已提交",
+    )
+
+
+@app.get("/translate/tasks/{task_id}", response_model=AsyncTaskResponse)
+async def get_translate_task(task_id: str):
+    """查询异步手语翻译任务状态与结果。"""
+    record = async_task_store.get(task_id)
+    if record is None:
+        return JSONResponse(
+            status_code=404,
+            content={"success": False, "task_id": task_id, "status": "not_found", "text": "", "message": "任务不存在或已过期", "warnings": []},
+        )
+    return AsyncTaskResponse(
+        success=record["status"] in ("queued", "processing", "completed"),
+        task_id=record["task_id"],
+        status=record["status"],
+        text=record["text"],
+        message=record["message"],
+        warnings=record["warnings"],
+    )
 
 
 @app.post("/translate/image", response_model=TranslateResponse)
@@ -1010,8 +1191,6 @@ async def translate_image(
 ):
     """
     上传图片进行手语翻译（单帧手语识别）
-
-    - **file**: 图片文件，支持 jpg, jpeg, png 等常见格式
     """
     if not translation_ready(translator):
         return TranslateResponse(
@@ -1022,19 +1201,16 @@ async def translate_image(
 
     try:
         async with saved_upload(file, 'image') as tmp_path:
-            # 提取姿态
-            print(f"正在提取图片姿态: {file.filename}")
-            pose_data = translator.extract_pose_from_image(tmp_path)
-
-            # 执行翻译（传入视频路径以支持RGB模式）
-            print("正在执行翻译...")
-            result_text = translator.translate(pose_data, video_path=tmp_path)
-
+            result_text = await inference_guard.run(_run_image_translation_sync, tmp_path)
             return TranslateResponse(
                 success=True,
                 text=result_text,
                 message="翻译成功"
             )
+    except QueueFullError as e:
+        return JSONResponse(status_code=429, content={"success": False, "text": "", "message": str(e), "warnings": []})
+    except InferenceTimeoutError as e:
+        return JSONResponse(status_code=504, content={"success": False, "text": "", "message": str(e), "warnings": []})
     except MediaLimitError as e:
         return TranslateResponse(success=False, text='', message=str(e))
     except Exception:
@@ -1051,28 +1227,20 @@ async def text_to_speech(
     speed: int = Form(5, description="语速 (0-10)"),
     skip_refine: bool = Form(False, description="是否跳过文本优化")
 ):
-    """
-    文本转语音
-
-    - **text**: 要合成的文本 (必需)
-    - **voice**: 音色ID，如 2222, 3333，或 .pt 音色文件 (默认: 2222)
-    - **temperature**: 采样温度，影响语音多样性 (默认: 0.3)
-    - **top_p**: nucleus sampling 参数 (默认: 0.7)
-    - **top_k**: top-k sampling 参数 (默认: 20)
-    - **speed**: 语速，0-10 (默认: 5)
-    - **skip_refine**: 是否跳过文本优化阶段 (默认: False)
-    """
-    # 转发到 TTS 独立服务
+    """文本转语音（转发至独立 TTS 服务，地址通过 TTS_SERVICE_URL 配置）"""
     import httpx
     from fastapi.responses import StreamingResponse
 
+    tts_base = os.environ.get("TTS_SERVICE_URL", "http://127.0.0.1:6009").rstrip("/")
+    safe_voice = re.sub(r"[^a-zA-Z0-9_-]", "", str(voice)) or "2222"
+
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(
-                "http://localhost:6009/tts",
+                f"{tts_base}/tts",
                 data={
                     "text": text,
-                    "voice": voice,
+                    "voice": safe_voice,
                     "temperature": temperature,
                     "top_p": top_p,
                     "top_k": top_k,
@@ -1081,23 +1249,21 @@ async def text_to_speech(
             )
 
             if response.status_code == 200:
-                # 流式返回音频
                 from io import BytesIO
                 return StreamingResponse(
                     BytesIO(response.content),
                     media_type="audio/wav",
-                    headers={"Content-Disposition": f"attachment; filename=tts_{voice}.wav"}
+                    headers={"Content-Disposition": f"attachment; filename=tts_{safe_voice}.wav"}
                 )
-            else:
-                return JSONResponse(
-                    status_code=response.status_code,
-                    content={"success": False, "message": response.text}
-                )
+            return JSONResponse(
+                status_code=502,
+                content={"success": False, "message": "语音合成服务返回异常，请稍后重试"}
+            )
     except Exception as e:
         print(f"[TTS PROXY ERROR] {e}")
         return JSONResponse(
             status_code=503,
-            content={"success": False, "message": f"TTS 服务不可用: {str(e)}"}
+            content={"success": False, "message": "语音合成服务暂不可用"}
         )
 
 
@@ -1183,18 +1349,21 @@ async def chat(request: ChatRequest):
         traceback.print_exc()
         return JSONResponse(
             status_code=500,
-            content={"response": f"Error: {str(e)}", "status": "error"}
+            content={"response": "对话服务暂时不可用，请稍后重试", "status": "error"}
         )
 
 
 @app.get("/health")
 async def health_check():
     """健康检查接口"""
+    guard = globals().get("inference_guard")
     return {
         "status": "healthy",
         "model_loaded": translation_ready(translator),
         "translation_ready": translation_ready(translator),
         "translation_quality": "unverified",
+        "pose_device": getattr(translator, "pose_device", None),
+        "inference_queue": guard.stats() if guard is not None else None,
         "tts_available": tts_engine is not None,
         "emollm_available": emollm_engine is not None
     }

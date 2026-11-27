@@ -1,6 +1,6 @@
 /**
  * API 配置中心。
- * 服务地址来自本机设置，不在源码中写入临时域名。
+ * 服务地址来自运行配置，不在源码中写入临时域名。
  */
 
 const runtimeConfig = require('./runtime-config');
@@ -18,8 +18,11 @@ const ENDPOINTS = {
   TTS_VOICES: '/tts/voices',
   TTS_PRELOAD: '/tts/preload',
   SIGN_RECOGNITION: '/translate/video',
+  SIGN_RECOGNITION_ASYNC: '/translate/video/async',
+  SIGN_TASK_STATUS: '/translate/tasks',
   SIGN_RECOGNITION_IMAGE: '/translate/image',
   SIGN_STATUS: '/health',
+  SIGN_READY: '/ready',
   SMPL_GENERATE: '/generate',
   SMPL_STATUS: '/status',
   SMPL_PROGRESS: '/progress',
@@ -46,6 +49,11 @@ function getSmplBase() {
   return runtimeConfig.isValidServiceUrl(base) ? base : '';
 }
 
+function getAuthHeaders() {
+  const token = runtimeConfig.getConfig().apiToken;
+  return token ? { 'X-API-Key': token } : {};
+}
+
 function getUrl(endpoint) {
   return `${getApiBase()}${endpoint}`;
 }
@@ -69,6 +77,7 @@ module.exports = {
   CURRENT_ENV,
   getApiBase,
   getSmplBase,
+  getAuthHeaders,
   getUrl,
   getSmplUrl,
   requireServiceUrl,

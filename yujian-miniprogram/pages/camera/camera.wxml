@@ -1,5 +1,5 @@
 <!-- 相机页面容器 -->
-<view class="camera-container">
+<view class="camera-container {{_pageClasses}}">
   <!-- 状态栏 + 返回 -->
   <view class="camera-header">
     <view class="status-bar-placeholder" style="height: {{statusBarHeight}}px;"></view>
@@ -7,18 +7,25 @@
       <view class="nav-back" bindtap="goBack">
         <text class="back-arrow">←</text>
       </view>
-      <view class="nav-title">拍摄手语</view>
+      <text class="nav-title">拍摄手语</text>
       <view class="nav-placeholder"></view>
     </view>
   </view>
 
+  <!-- 权限受拒引导 -->
+  <view class="camera-permission-mask" wx:if="{{!cameraAuthorized}}">
+    <text class="permission-title">未获得相机权限</text>
+    <text class="permission-desc">拍摄手语视频需要访问摄像头，请开启权限后继续。</text>
+    <button class="permission-btn" bindtap="openPermissionSettings">前往开启权限</button>
+  </view>
+
   <!-- 顶部控制区域 -->
-  <view class="top-bar">
+  <view class="top-bar" wx:if="{{cameraAuthorized && !playing}}">
     <view class="btn-icon" bindtap="toggleFlashlight">
-      <image src="{{flashMode === 'off'? '/images/flashlight_close.svg' : '/images/flashlight_open.svg'}}" mode="aspectFit"></image>
+      <image src="{{flashMode === 'off' ? '/images/flashlight_close.svg' : '/images/flashlight_open.svg'}}" mode="aspectFit"></image>
     </view>
 
-    <view class="countdown {{isRecording ? 'recording' : ''}}">{{countdown}}</view>
+    <view class="countdown {{isRecording ? 'recording' : ''}}">{{countdown}}s</view>
 
     <view class="btn-icon" bindtap="switchCamera">
       <image src="/images/switch_camera.svg" mode="aspectFit"></image>
@@ -26,12 +33,18 @@
   </view>
 
   <!-- 相机组件 -->
-  <camera device-position="{{cameraPosition}}" flash="{{flashMode}}" binderror="error"></camera>
+  <camera wx:if="{{cameraAuthorized && !playing}}" device-position="{{cameraPosition}}" flash="{{flashMode}}" binderror="error"></camera>
 
-  <!-- 底部操作按钮 -->
-  <view class="bottom-bar">
-    <view class="btn-round {{recordedVideoPath ? '' : 'disabled'}}" bindtap="saveVideo">
-      <image src="/images/save_icon.svg" mode="aspectFit"></image>
+  <!-- 上半身与双手取景提示 -->
+  <view class="framing-guide" wx:if="{{cameraAuthorized && !playing}}">
+    <view class="framing-box"></view>
+    <text class="framing-tip">{{cameraPosition === 'front' ? '请保持上半身与双手完整入镜（前置拍摄可能镜像，建议光线充足）' : '请保持上半身与双手完整入镜，尽量单人正对镜头'}}</text>
+  </view>
+
+  <!-- 底部拍摄控制 -->
+  <view class="bottom-bar" wx:if="{{cameraAuthorized && !playing}}">
+    <view class="btn-round {{recordedVideoPath ? '' : 'disabled'}}" bindtap="retakeVideo">
+      <text class="round-text">重拍</text>
     </view>
 
     <view class="record-wrapper {{isRecording ? 'recording' : ''}}">
@@ -45,6 +58,12 @@
     </view>
   </view>
 
-  <!-- 视频预览 -->
-  <video id="recordedVideo" wx:if="{{playing && recordedVideoPath}}" src="{{recordedVideoPath}}" loop autoplay></video>
+  <!-- 录后回看预览与确认 -->
+  <view class="preview-layer" wx:if="{{playing && recordedVideoPath}}">
+    <video id="recordedVideo" src="{{recordedVideoPath}}" loop autoplay controls object-fit="contain"></video>
+    <view class="preview-actions">
+      <button class="preview-btn retake" bindtap="retakeVideo">重新拍摄</button>
+      <button class="preview-btn confirm" bindtap="uploadVideo">开始识别</button>
+    </view>
+  </view>
 </view>

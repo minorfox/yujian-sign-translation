@@ -25,15 +25,14 @@
 
 ### 1. 微信小程序（MVP）
 
-1. 使用 **微信开发者工具** 导入 `yujian-miniprogram/` 目录（开源仓库默认 `appid` 为 `touristappid`，打包体验版或正式版前需在 `yujian-miniprogram/project.config.json` 中替换为正式 AppID）。
-2. 在 `yujian-miniprogram/` 下安装依赖并在微信开发者工具中执行“工具 -> 构建 npm”：
+1. 使用 **微信开发者工具** 导入 `yujian-miniprogram/` 目录（开源仓库默认 `appid` 为 `touristappid`，打包体验版或正式版前需在 `yujian-miniprogram/project.config.json` 中替换为正式 AppID，并在 `yujian-miniprogram/utils/env-config.js` 中切换正式 HTTPS 域名与生产开关）。
+2. 在 `yujian-miniprogram/` 下运行静态检查与隔离回归测试（已移除冗余 Three.js 依赖，主包体积约 390 KB，不再依赖 npm 构建）：
    ```bash
    cd yujian-miniprogram
-   npm install
    npm run check
    npm test
    ```
-3. 默认启用**离线演示模式**；如需连接本机识别后端，可在小程序“设置 -> 运行配置”中关闭演示模式并填写 `http://127.0.0.1:8000`（仅开发者工具放行本机 HTTP，真机生产环境仅允许 HTTPS）。
+3. 默认启用**离线演示模式**；如需连接本机识别后端，可在小程序“设置 -> 运行模式（开发者配置）”中关闭演示模式并填写 `http://127.0.0.1:8000`（若发布模式隐藏了该面板，可在设置页连点“版本信息”5 次展开；真机生产环境仅允许 HTTPS）。
 
 ### 2. 手语识别后端（本地受控开发）
 
@@ -58,10 +57,17 @@
    # 或切换实验性新闻预训练权重：
    .\start-local.ps1 -ModelProfile news
    ```
-5. 运行无需模型权重的隔离回归测试：
+5. 运行无需模型权重的隔离与集成回归测试：
    ```powershell
-   .\.venv\Scripts\python.exe -m unittest test_readiness.py test_media_limits.py test_online_sampling.py -v
+   .\.venv\Scripts\python.exe -m unittest test_readiness.py test_media_limits.py test_online_sampling.py test_runtime_optimizations.py -v
    ```
+6. 常用生产环境变量（均可选）：
+   - `POSE_DEVICE=auto|cuda|cpu`（默认 `auto`，存在 CUDA ONNX Runtime 时自动启用 GPU 姿态提取）
+   - `PRE_POSE_DOWNSAMPLE=true`（姿态提取前按 `MAX_LENGTH` 确定性预抽帧，避免多余帧算力浪费）
+   - `POSE_MULTI_PERSON_MODE=primary|strict`（默认 `primary`，自动跳过首尾空帧并聚焦最大主体框）
+   - `MAX_INFER_QUEUE=4`、`INFER_TIMEOUT_SECONDS=90`、`RATE_LIMIT_PER_MIN=30`
+   - `API_ACCESS_TOKEN=<secret>`（开启后对 `/translate/*`、`/tts`、`/chat` 强制校验 `X-API-Key` 或 `Bearer`）
+   - `TTS_SERVICE_URL=http://127.0.0.1:6009`（外部独立 TTS 转发地址）
 
 ### 3. 移动端 App 原型（可选）
 

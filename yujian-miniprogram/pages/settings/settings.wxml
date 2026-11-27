@@ -1,4 +1,4 @@
-<view class="container">
+<view class="container {{_pageClasses}}">
   <!-- 自定义导航栏 -->
   <view class="custom-nav">
     <view class="status-bar" style="height: {{statusBarHeight}}px;"></view>
@@ -11,9 +11,9 @@
     </view>
   </view>
 
-  <!-- MVP 运行模式 -->
-  <view class="section">
-    <view class="section-title">运行模式</view>
+  <!-- 开发者运行配置（发版模式可通过连点版本号 5 次解锁） -->
+  <view class="section" wx:if="{{showDevConfig}}">
+    <view class="section-title">运行模式（开发者配置）</view>
     <view class="list runtime-list">
       <view class="list-item">
         <view class="list-item-left runtime-copy">
@@ -27,8 +27,10 @@
       </view>
 
       <view class="runtime-fields" wx:if="{{!runtimeConfig.demoMode}}">
-        <text class="runtime-label">手语识别与语音服务</text>
+        <text class="runtime-label">手语识别服务地址（HTTPS）</text>
         <input class="runtime-input" value="{{runtimeConfig.apiBase}}" bindinput="onApiBaseInput" placeholder="https://api.example.com"/>
+        <text class="runtime-label">访问凭证（选填，对应后端 API_ACCESS_TOKEN）</text>
+        <input class="runtime-input" value="{{runtimeConfig.apiToken}}" bindinput="onApiTokenInput" password="true" placeholder="留空表示不附带鉴权头"/>
         <text class="runtime-label">3D 手语生成服务（选填）</text>
         <input class="runtime-input" value="{{runtimeConfig.smplBase}}" bindinput="onSmplBaseInput" placeholder="https://sign.example.com"/>
       </view>
@@ -39,9 +41,7 @@
   <!-- 通用设置 -->
   <view class="section">
     <view class="section-title">{{texts.general}}</view>
-
     <view class="list">
-      <!-- 语言 -->
       <view class="list-item" bindtap="showLanguagePicker">
         <view class="list-item-left">
           <text class="icon">🌐</text>
@@ -53,7 +53,6 @@
         </view>
       </view>
 
-      <!-- 字体大小 -->
       <view class="list-item" bindtap="showFontPicker">
         <view class="list-item-left">
           <text class="icon">🔤</text>
@@ -65,7 +64,6 @@
         </view>
       </view>
 
-      <!-- 使用模式 -->
       <view class="list-item" bindtap="showModePicker">
         <view class="list-item-left">
           <text class="icon">👤</text>
@@ -76,15 +74,23 @@
           <text class="arrow">></text>
         </view>
       </view>
+
+      <view class="list-item" bindtap="resetOnboarding">
+        <view class="list-item-left">
+          <text class="icon">🔄</text>
+          <text class="label">{{texts.resetOnboarding}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="arrow">></text>
+        </view>
+      </view>
     </view>
   </view>
 
   <!-- 无障碍 -->
   <view class="section">
     <view class="section-title">{{texts.accessibility}}</view>
-
     <view class="list">
-      <!-- 高对比度 -->
       <view class="list-item">
         <view class="list-item-left">
           <text class="icon">◐</text>
@@ -95,7 +101,6 @@
         </view>
       </view>
 
-      <!-- 减少动画 -->
       <view class="list-item">
         <view class="list-item-left">
           <text class="icon">✓</text>
@@ -110,86 +115,14 @@
 
   <view class="section">
     <view class="section-title">数据与隐私</view>
-    <view class="privacy-note">演示模式不会上传相机或相册内容。真实服务模式下，视频会发送至你配置的服务器进行识别。</view>
-    <button class="clear-data-btn" bindtap="clearLocalData">清除本机记录</button>
-  </view>
-
-  <!-- 个人设置 -->
-  <view class="section" wx:if="{{!mvpMode}}">
-    <view class="section-title">{{texts.personal}}</view>
-
-    <view class="list">
-      <!-- 关于我 -->
-      <view class="list-item" bindtap="openProfile">
-        <view class="list-item-left">
-          <text class="icon">👤</text>
-          <text class="label">{{texts.profile}}</text>
-        </view>
-        <view class="list-item-right">
-          <text class="value">{{profileName || texts.notSet}}</text>
-          <text class="arrow">></text>
-        </view>
-      </view>
-    </view>
-  </view>
-
-  <!-- 帮助 -->
-  <view class="section" wx:if="{{!mvpMode}}">
-    <view class="section-title">{{texts.help}}</view>
-
-    <view class="list">
-      <!-- 使用教程 -->
-      <view class="list-item" bindtap="openTutorial">
-        <view class="list-item-left">
-          <text class="icon">📖</text>
-          <text class="label">{{texts.tutorial}}</text>
-        </view>
-        <view class="list-item-right">
-          <text class="arrow">></text>
-        </view>
-      </view>
-
-      <!-- 社区工作 -->
-      <view class="list-item" bindtap="openCommunity">
-        <view class="list-item-left">
-          <text class="icon">🏢</text>
-          <text class="label">{{texts.communityWork}}</text>
-        </view>
-        <view class="list-item-right">
-          <text class="arrow">></text>
-        </view>
-      </view>
-
-      <!-- 重新进入新手引导 -->
-      <view class="list-item" bindtap="resetOnboarding">
-        <view class="list-item-left">
-          <text class="icon">🔄</text>
-          <text class="label">{{texts.resetOnboarding}}</text>
-        </view>
-        <view class="list-item-right">
-          <text class="arrow">></text>
-        </view>
-      </view>
-
-      <!-- 意见反馈 -->
-      <view class="list-item" bindtap="showFeedback">
-        <view class="list-item-left">
-          <text class="icon">💬</text>
-          <text class="label">{{texts.feedback}}</text>
-        </view>
-        <view class="list-item-right">
-          <text class="arrow">></text>
-        </view>
-      </view>
-    </view>
+    <view class="privacy-note">演示模式不会上传相机或相册内容。真实服务模式下，视频仅发送至已配置的识别服务，服务端推理后即刻清理临时文件。</view>
+    <button class="clear-data-btn" bindtap="clearLocalData">清除本机记录与音频缓存</button>
   </view>
 
   <!-- 关于 -->
   <view class="section">
     <view class="section-title">{{texts.about}}</view>
-
     <view class="list">
-      <!-- 关于语见 -->
       <view class="list-item" bindtap="showAbout">
         <view class="list-item-left">
           <image class="app-logo" src="/images/logo.png" mode="aspectFit"/>
@@ -197,6 +130,15 @@
         </view>
         <view class="list-item-right">
           <text class="arrow">></text>
+        </view>
+      </view>
+      <view class="list-item" bindtap="onVersionTap">
+        <view class="list-item-left">
+          <text class="icon">ⓘ</text>
+          <text class="label">版本信息</text>
+        </view>
+        <view class="list-item-right">
+          <text class="value">v{{appVersion}}</text>
         </view>
       </view>
     </view>
@@ -266,31 +208,6 @@
         <text class="picker-item-desc">{{item.desc}}</text>
         <text class="picker-item-check" wx:if="{{settings.mode === item.value}}">✓</text>
       </view>
-    </view>
-  </view>
-</view>
-
-<!-- 意见反馈弹窗 -->
-<view class="picker-mask {{showFeedbackModal ? 'show' : ''}}" bindtap="hideFeedback">
-  <view class="picker-content feedback-content {{showFeedbackModal ? 'show' : ''}}" catchtap="preventBubble">
-    <view class="picker-header">
-      <text class="picker-title">{{texts.feedbackTitle}}</text>
-      <text class="picker-close" bindtap="hideFeedback">✕</text>
-    </view>
-    <view class="feedback-body">
-      <textarea
-        class="feedback-textarea"
-        placeholder="{{texts.feedbackPlaceholder}}"
-        value="{{feedbackText}}"
-        bindinput="onFeedbackInput"
-        maxlength="500"
-        auto-height
-      />
-      <text class="feedback-counter">{{feedbackText.length || 0}}/500</text>
-    </view>
-    <view class="feedback-actions">
-      <button class="feedback-btn cancel" bindtap="hideFeedback">{{texts.cancel}}</button>
-      <button class="feedback-btn confirm {{!feedbackText ? 'disabled' : ''}}" bindtap="submitFeedback">{{texts.submit}}</button>
     </view>
   </view>
 </view>

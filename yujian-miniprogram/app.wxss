@@ -885,58 +885,81 @@ page {
 .reduce-motion .ripple,
 .reduce-motion .float-animation,
 .reduce-motion .wave-animation,
-.reduce-motion .skeleton {
+.reduce-motion .skeleton,
+.reduce-motion .press,
+.reduce-motion .card,
+.reduce-motion .btn-capsule,
+.reduce-motion .deaf-big-btn,
+.reduce-motion .mode-option,
+.reduce-motion .countdown.recording,
+.reduce-motion .record-wrapper.recording::before {
   animation: none !important;
   transition: none !important;
 }
 
-/* ===== 高对比度模式 ===== */
-/* 注意：微信小程序不完全支持 prefers-contrast 媒体查询
-@media (prefers-contrast: high) {
-  page {
-    --text-primary: #000000;
-    --text-secondary: #333333;
-    --bg-primary: #FFFFFF;
-    --brand-primary: #0044AA;
-  }
-
-  .card {
-    border: 2rpx solid #000000;
-    box-shadow: none;
-  }
+/* ===== 高对比度模式（由根容器绑定 {{_pageClasses}} 生效） ===== */
+.high-contrast {
+  --bg-warm: #FFFFFF;
+  --bg-primary: #FFFFFF;
+  --bg-secondary: #F0F0F0;
+  --bg-tertiary: #000000;
+  --bg-elevated: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --text-primary: #000000;
+  --text-secondary: #1A1A1A;
+  --text-tertiary: #333333;
+  --brand-primary: #003D82;
+  --brand-dark: #002755;
+  --accent-warm: #994C00;
+  --gradient-primary: linear-gradient(135deg, #003D82 0%, #002755 100%);
+  --gradient-warm: linear-gradient(135deg, #994C00 0%, #6E3600 100%);
 }
-*/
 
-/* ===== 听障模式全局样式 ===== */
-page.mode-deaf {
+.high-contrast .card,
+.high-contrast .output-card,
+.high-contrast .result-card,
+.high-contrast .list,
+.high-contrast .input-wrapper {
+  border: 3rpx solid #000000 !important;
+  box-shadow: none !important;
+}
+
+.high-contrast .btn-capsule,
+.high-contrast .deaf-big-btn,
+.high-contrast .footer-btn {
+  border: 3rpx solid #000000 !important;
+}
+
+/* ===== 听障模式全局样式（适配页面根容器 class 绑定） ===== */
+.mode-deaf {
   --font-body: var(--font-deaf-body);
   --font-display: var(--font-deaf-display);
 }
 
-page.mode-deaf .text-body {
+.mode-deaf .text-body {
   font-size: var(--font-deaf-body);
   line-height: var(--leading-deaf);
 }
 
-page.mode-deaf .text-display {
+.mode-deaf .text-display {
   font-size: var(--font-deaf-display);
 }
 
-page.mode-deaf .btn-capsule {
+.mode-deaf .btn-capsule {
   height: 104rpx;
   font-size: var(--font-deaf-body);
 }
 
-page.mode-deaf .card {
+.mode-deaf .card {
   padding: var(--space-5);
 }
 
-page.mode-deaf .input-soft {
+.mode-deaf .input-soft {
   font-size: var(--font-deaf-body);
   padding: var(--space-4);
 }
 
-page.mode-deaf .icon {
+.mode-deaf .icon {
   width: 56rpx;
   height: 56rpx;
 }

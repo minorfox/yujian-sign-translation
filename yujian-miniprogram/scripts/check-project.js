@@ -72,6 +72,8 @@ if (appConfig) {
 
 for (const relativePath of [
   'app.js',
+  'utils/env-config.js',
+  'utils/media-upload.js',
   'utils/api.js',
   'utils/runtime-config.js',
   'utils/recognition-response.js',

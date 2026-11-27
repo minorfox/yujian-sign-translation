@@ -1,14 +1,17 @@
 /**
  * MVP 运行配置。
- * 默认使用离线演示模式，不会向任何服务器上传媒体。
+ * 支持 env-config 默认生产配置与本地开发者覆盖配置；默认使用离线演示模式，不向服务器上传媒体。
  */
+
+const envConfig = require('./env-config');
 
 const STORAGE_KEY = 'yujian_runtime_config_v1';
 
 const DEFAULT_CONFIG = Object.freeze({
-  demoMode: true,
-  apiBase: '',
-  smplBase: ''
+  demoMode: envConfig.DEFAULT_DEMO_MODE !== false,
+  apiBase: envConfig.DEFAULT_API_BASE || '',
+  smplBase: envConfig.DEFAULT_SMPL_BASE || '',
+  apiToken: ''
 });
 
 const DEMO_DATA = Object.freeze({
@@ -18,6 +21,10 @@ const DEMO_DATA = Object.freeze({
 
 function normalizeUrl(value) {
   return String(value || '').trim().replace(/\/+$/, '');
+}
+
+function normalizeToken(value) {
+  return String(value || '').trim();
 }
 
 // Conservative base-URL grammar supported by the mini-program runtime.
@@ -42,17 +49,20 @@ function isValidServiceUrl(value) {
 }
 
 function getConfig() {
-  let stored = {};
+  let stored = null;
   try {
-    stored = wx.getStorageSync(STORAGE_KEY) || {};
+    const raw = wx.getStorageSync(STORAGE_KEY);
+    if (raw && typeof raw === 'object') stored = raw;
   } catch (error) {
     console.warn('[RuntimeConfig] 读取本地配置失败，使用默认配置', error);
   }
 
+  const hasStoredDemo = stored && typeof stored.demoMode === 'boolean';
   return {
-    demoMode: stored.demoMode !== false,
-    apiBase: normalizeUrl(stored.apiBase),
-    smplBase: normalizeUrl(stored.smplBase)
+    demoMode: hasStoredDemo ? stored.demoMode : DEFAULT_CONFIG.demoMode,
+    apiBase: normalizeUrl(stored && stored.apiBase !== undefined ? stored.apiBase : DEFAULT_CONFIG.apiBase),
+    smplBase: normalizeUrl(stored && stored.smplBase !== undefined ? stored.smplBase : DEFAULT_CONFIG.smplBase),
+    apiToken: normalizeToken(stored && stored.apiToken !== undefined ? stored.apiToken : DEFAULT_CONFIG.apiToken)
   };
 }
 
@@ -60,7 +70,8 @@ function saveConfig(nextConfig) {
   const config = {
     demoMode: nextConfig.demoMode !== false,
     apiBase: normalizeUrl(nextConfig.apiBase),
-    smplBase: normalizeUrl(nextConfig.smplBase)
+    smplBase: normalizeUrl(nextConfig.smplBase),
+    apiToken: normalizeToken(nextConfig.apiToken)
   };
   for (const key of ['apiBase', 'smplBase']) {
     if (key === 'smplBase' && !config[key]) continue;
@@ -81,6 +92,14 @@ function isDemoMode() {
   return getConfig().demoMode;
 }
 
+function is3DGenerationEnabled() {
+  return Boolean(envConfig.ENABLE_3D_GENERATION) || Boolean(getConfig().smplBase);
+}
+
+function isServerTTSEnabled() {
+  return Boolean(envConfig.ENABLE_SERVER_TTS);
+}
+
 module.exports = {
   STORAGE_KEY,
   DEFAULT_CONFIG,
@@ -89,6 +108,8 @@ module.exports = {
   saveConfig,
   resetConfig,
   isDemoMode,
+  is3DGenerationEnabled,
+  isServerTTSEnabled,
   normalizeUrl,
   isValidServiceUrl
 };

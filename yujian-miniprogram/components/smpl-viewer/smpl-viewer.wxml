@@ -23,7 +23,7 @@
     </view>
   </view>
 
-  <!-- Loading State (非生成中状态) -->
+  <!-- Loading State -->
   <view class="loading-layer" wx:if="{{!isGenerating && loading && !error}}">
     <view class="ripple-group">
       <view class="water-ripple"></view>
@@ -41,9 +41,8 @@
     <view class="retry-btn" bindtap="closeViewer">返回重试</view>
   </view>
 
-  <!-- Content Area - 视频/3D内容 -->
+  <!-- Content Area - 视频播放 / 轻量离线预览 -->
   <view class="content-area" wx:if="{{!loading && !error && !isGenerating}}">
-    <!-- 视频播放器模式 -->
     <view class="video-container" wx:if="{{videoUrl}}">
       <video
         id="smplVideo"
@@ -63,9 +62,11 @@
       />
     </view>
 
-    <!-- 3D Canvas 模式（备用/演示模式） -->
-    <canvas wx:else type="webgl" id="webgl" class="webgl-canvas" bindready="onCanvasReady"></canvas>
-    <view class="demo-watermark" wx:if="{{demoMode && !videoUrl}}">离线动作预览 · 非模型生成结果</view>
+    <view class="offline-preview-card" wx:else>
+      <view class="offline-preview-badge">{{demoMode ? '离线演示预览' : '3D 服务未配置'}}</view>
+      <view class="offline-preview-title">3D 手语动作预览区</view>
+      <view class="offline-preview-desc">接入 3D 手语生成后端后，将在此播放对应语句的手语演示视频。</view>
+    </view>
   </view>
 
   <!-- 原文展示区域 -->
@@ -76,10 +77,10 @@
     </scroll-view>
   </view>
 
-  <!-- Bottom Controls - 底部控制按钮 -->
+  <!-- Bottom Controls -->
   <view class="viewer-controls" wx:if="{{!loading && !error && !isGenerating}}">
     <view class="control-btn back press" bindtap="closeViewer"><text>返回</text></view>
-    <view class="control-btn press" bindtap="changeSpeed"><text>{{playbackRate}}x {{playbackRate === 1 ? '常速' : '慢放'}}</text></view>
+    <view class="control-btn press" bindtap="changeSpeed"><text>{{playbackRate}}x {{playbackRate === 1 ? '常速' : '变速'}}</text></view>
     <view class="control-btn press" bindtap="replay"><text>重播</text></view>
     <view class="control-btn press" bindtap="share"><text>分享</text></view>
   </view>

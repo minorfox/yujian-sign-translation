@@ -332,3 +332,38 @@
   font-size: 22rpx;
   font-weight: 600;
 }
+
+.offline-preview-card {
+  width: 86%;
+  padding: 48rpx 36rpx;
+  border-radius: 28rpx;
+  background: #FFFFFF;
+  border: 2rpx solid rgba(91, 123, 163, 0.18);
+  box-shadow: 0 8rpx 28rpx rgba(44, 62, 68, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 20rpx;
+}
+
+.offline-preview-badge {
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: #E8F0F4;
+  color: #4A6B7C;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.offline-preview-title {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #2C3E44;
+}
+
+.offline-preview-desc {
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: #5A6B72;
+}

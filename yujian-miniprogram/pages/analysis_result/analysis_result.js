@@ -1,41 +1,47 @@
-const { ENDPOINTS, getApiBase, isDemoMode } = require('../../utils/api');
+const { ENDPOINTS, getApiBase, getAuthHeaders, isDemoMode } = require('../../utils/api');
 const runtimeConfig = require('../../utils/runtime-config');
-const { parseRecognitionResponse } = require('../../utils/recognition-response');
+const { parseRecognitionEnvelope } = require('../../utils/recognition-response');
+const { prepareVideoForUpload } = require('../../utils/media-upload');
+const { playAudioFile, cleanupOldTtsFiles, stopSpeaking } = require('../../utils/tts');
+
 function decodeMediaPath(value) {
   if (!value) return '';
   try { return decodeURIComponent(value); } catch (_) { return value; }
 }
 
-// 当前环境配置
-const ENV = require('../../utils/api').CURRENT_ENV;
-const isDev = ENV === 'development';
-
 Page({
   data: {
+    _pageClasses: '',
     chatTexts: '',
-    showVoiceOptions: false,
     selectedVoice: null,
-    convertingText: "以下翻译结果仅供参考",
-    audioContext: null,
+    convertingText: '以下识别结果支持编辑、复制与保存',
     videoPath: '',
     thumbPath: '',
     progress: 0,
     maleAudioUrl: '',
     femaleAudioUrl: '',
+    maleTextSnapshot: '',
+    femaleTextSnapshot: '',
+    synthesizingVoice: '',
     statusBarHeight: 44,
     demoMode: true,
+    serverTtsEnabled: false,
     recognitionState: 'idle',
-    recognitionError: ''
+    recognitionError: '',
+    recognitionWarnings: []
   },
-  onLoad: function (options) {
-    // 获取状态栏高度
-    const windowInfo = wx.getWindowInfo()
-    this.setData({
-      statusBarHeight: windowInfo.statusBarHeight,
-      demoMode: isDemoMode()
-    })
 
-    if (options.videoPath) {
+  onLoad(options) {
+    const windowInfo = wx.getWindowInfo();
+    const app = typeof getApp === 'function' ? getApp() : null;
+    this.setData({
+      statusBarHeight: windowInfo.statusBarHeight || 44,
+      demoMode: isDemoMode(),
+      serverTtsEnabled: runtimeConfig.isServerTTSEnabled(),
+      _pageClasses: app && typeof app.getPageClasses === 'function' ? app.getPageClasses() : ''
+    });
+
+    if (options && options.videoPath) {
       this.setData({
         videoPath: decodeMediaPath(options.videoPath),
         thumbPath: decodeMediaPath(options.thumbPath)
@@ -43,25 +49,53 @@ Page({
       this.callSignLanguageTranslation();
     }
   },
-  callSignLanguageTranslation: function () {
+
+  onShow() {
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app && typeof app.getPageClasses === 'function') {
+      this.setData({ _pageClasses: app.getPageClasses() });
+    }
+  },
+
+  callSignLanguageTranslation() {
     const videoPath = this.data.videoPath;
     const requestId = this._translationRequestId = (this._translationRequestId || 0) + 1;
     const demoMode = isDemoMode();
     const isCurrent = () => this._translationRequestId === requestId && isDemoMode() === demoMode;
-    for (const key of ['maleAudioContext', 'femaleAudioContext']) {
-      if (this.data[key]) {
-        try { this.data[key].stop(); this.data[key].destroy(); } catch (error) {}
-        this.setData({ [key]: null });
-      }
-    }
-    this.setData({ progress: 20, chatTexts: '', maleAudioUrl: '', femaleAudioUrl: '',
-      selectedVoice: null, demoMode, recognitionState: 'processing', recognitionError: '' });
-    const fail = message => {
+
+    stopSpeaking();
+    this.setData({
+      progress: 20,
+      chatTexts: '',
+      maleAudioUrl: '',
+      femaleAudioUrl: '',
+      maleTextSnapshot: '',
+      femaleTextSnapshot: '',
+      synthesizingVoice: '',
+      selectedVoice: null,
+      demoMode,
+      serverTtsEnabled: runtimeConfig.isServerTTSEnabled(),
+      recognitionState: 'processing',
+      recognitionError: '',
+      recognitionWarnings: []
+    });
+
+    const fail = (message) => {
       if (!isCurrent()) return;
-      this.setData({ progress: 0, chatTexts: '', recognitionState: 'error', recognitionError: message });
+      this.setData({
+        progress: 0,
+        chatTexts: '',
+        recognitionState: 'error',
+        recognitionError: message,
+        recognitionWarnings: []
+      });
       wx.showToast({ title: message, icon: 'none' });
     };
-    if (!videoPath) { fail('请先选择或录制视频'); return; }
+
+    if (!videoPath) {
+      fail('请先选择或录制视频');
+      return;
+    }
 
     if (demoMode) {
       setTimeout(() => { if (isCurrent()) this.setData({ progress: 55 }); }, 350);
@@ -69,9 +103,10 @@ Page({
         if (!isCurrent()) return;
         this.setData({
           chatTexts: runtimeConfig.DEMO_DATA.recognitionText,
-          progress: 100, recognitionState: 'demo'
+          progress: 100,
+          recognitionState: 'demo'
         });
-        wx.vibrateShort({ type: 'light' });
+        if (wx.vibrateShort) wx.vibrateShort({ type: 'light' });
       }, 900);
       return;
     }
@@ -82,40 +117,86 @@ Page({
       return;
     }
 
-    wx.uploadFile({
-      url: `${apiBase}${ENDPOINTS.SIGN_RECOGNITION}`,
-      filePath: videoPath,
-      name: 'file',
-      timeout: 60000,
-      success: (res) => {
-        if (!isCurrent()) return;
-        let resultText;
-        try { resultText = parseRecognitionResponse(res); }
-        catch (error) { fail(error.message); return; }
-        this.setData({ chatTexts: resultText, progress: 100, recognitionState: 'success' });
-        this.generateBothVoices(resultText.replace(/[？?]/g, ''));
-      },
-      fail: () => fail('视频上传失败，请检查网络后重试')
+    prepareVideoForUpload(videoPath, (prepared) => {
+      if (!isCurrent()) return;
+      this.setData({ progress: 40 });
+      wx.uploadFile({
+        url: `${apiBase}${ENDPOINTS.SIGN_RECOGNITION}`,
+        filePath: prepared.filePath,
+        name: 'file',
+        header: getAuthHeaders(),
+        timeout: 60000,
+        success: (res) => {
+          if (!isCurrent()) return;
+          let parsed;
+          try {
+            parsed = parseRecognitionEnvelope(res);
+          } catch (error) {
+            fail(error.message);
+            return;
+          }
+          // 识别成功后不再自动并发触发未部署的 /tts 请求，改为用户点击朗读时按需单请求合成
+          this.setData({
+            chatTexts: parsed.text,
+            recognitionWarnings: parsed.warnings,
+            progress: 100,
+            recognitionState: 'success'
+          });
+          if (wx.vibrateShort) wx.vibrateShort({ type: 'light' });
+        },
+        fail: () => fail('视频上传失败，请检查网络后重试')
+      });
     });
   },
 
-  generateBothVoices: function (text) {
-    if (isDemoMode()) {
-      this.setData({ progress: 100 });
+  _requestAndPlayVoice(voiceKey) {
+    const cleanText = String(this.data.chatTexts || '').replace(/[？?]/g, '').trim();
+    if (!cleanText) {
+      wx.showToast({ title: '暂无可朗读的文本', icon: 'none' });
       return;
     }
-    // 男声、女声并发请求（voice id 参考API文档音色列表）
-    this.callTextToSpeech(text, '4444', (maleUrl) => {
-      this.setData({ maleAudioUrl: maleUrl });
-    });
-    this.callTextToSpeech(text, '2222', (femaleUrl) => {
-      this.setData({ femaleAudioUrl: femaleUrl, progress: 100 });
+    if (isDemoMode()) {
+      wx.showToast({ title: '演示模式暂不请求语音服务', icon: 'none' });
+      return;
+    }
+    const isMale = voiceKey === 'male';
+    const cachedUrl = isMale ? this.data.maleAudioUrl : this.data.femaleAudioUrl;
+    const cachedText = isMale ? this.data.maleTextSnapshot : this.data.femaleTextSnapshot;
+
+    if (cachedUrl && cachedText === cleanText) {
+      this._playLocalAudio(cachedUrl, voiceKey);
+      return;
+    }
+
+    const voiceId = isMale ? '4444' : '2222';
+    this.callTextToSpeech(cleanText, voiceId, (audioPath) => {
+      if (isMale) {
+        this.setData({ maleAudioUrl: audioPath, maleTextSnapshot: cleanText });
+      } else {
+        this.setData({ femaleAudioUrl: audioPath, femaleTextSnapshot: cleanText });
+      }
+      this._playLocalAudio(audioPath, voiceKey);
     });
   },
 
-  // 新API: POST /tts，multipart/form-data，直接返回 WAV 音频流
-  // 微信小程序用 wx.request + responseType:'arraybuffer' + writeFile 写入临时路径
-  callTextToSpeech: function (text, voice, callback) {
+  _playLocalAudio(audioPath, voiceKey) {
+    this.setData({ selectedVoice: voiceKey });
+    playAudioFile(audioPath, {
+      onEnded: () => {
+        if (this.data.selectedVoice === voiceKey) {
+          this.setData({ selectedVoice: null });
+        }
+      },
+      onError: () => {
+        if (this.data.selectedVoice === voiceKey) {
+          this.setData({ selectedVoice: null });
+        }
+        wx.showToast({ title: '音频播放失败', icon: 'none' });
+      }
+    });
+  },
+
+  callTextToSpeech(text, voice, callback) {
     const requestId = this._translationRequestId;
     const apiBase = getApiBase();
     if (!apiBase) {
@@ -123,20 +204,26 @@ Page({
       return;
     }
     const label = voice === '4444' ? '男声' : '女声';
+    const voiceKey = voice === '4444' ? 'male' : 'female';
+    this.setData({ synthesizingVoice: voiceKey });
+
     wx.request({
       url: `${apiBase}${ENDPOINTS.TTS}`,
       method: 'POST',
-      header: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      header: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        ...getAuthHeaders()
+      },
       data: `text=${encodeURIComponent(text)}&voice=${voice}&speed=3`,
       responseType: 'arraybuffer',
-      timeout: 60000,
+      timeout: 30000,
       success: (res) => {
         if (requestId !== this._translationRequestId) return;
+        this.setData({ synthesizingVoice: '' });
         if (res.statusCode !== 200 || !res.data) {
-          wx.showToast({ title: `${label}语音合成失败`, icon: 'none' });
+          wx.showToast({ title: `${label}语音服务暂不可用`, icon: 'none' });
           return;
         }
-        // 将 arraybuffer 写入临时文件
         const fs = wx.getFileSystemManager();
         const tmpPath = `${wx.env.USER_DATA_PATH}/tts_${voice}_${Date.now()}.wav`;
         fs.writeFile({
@@ -144,196 +231,103 @@ Page({
           data: res.data,
           encoding: 'binary',
           success: () => {
-            console.log(`${label}音频已保存:`, tmpPath);
-            if (requestId === this._translationRequestId && callback) callback(tmpPath);
+            cleanupOldTtsFiles();
+            if (requestId === this._translationRequestId && typeof callback === 'function') {
+              callback(tmpPath);
+            }
           },
-          fail: (err) => {
+          fail: () => {
             wx.showToast({ title: `${label}保存音频失败`, icon: 'none' });
-            console.error('writeFile失败:', err);
           }
         });
       },
-      fail: (err) => {
-        wx.showToast({ title: `${label}请求失败`, icon: 'none' });
-        console.error('TTS请求失败:', err);
+      fail: () => {
+        if (requestId !== this._translationRequestId) return;
+        this.setData({ synthesizingVoice: '' });
+        wx.showToast({ title: `${label}语音请求失败`, icon: 'none' });
       }
     });
   },
-  playMaleVoice: function (e) {
-    const audioUrl = this.data.maleAudioUrl;
-    if (audioUrl) {
-      // 先销毁旧的男声音频上下文
-      if (this.data.maleAudioContext) {
-        try {
-          this.data.maleAudioContext.stop();
-          this.data.maleAudioContext.destroy();
-        } catch (e) {}
-      }
-      const audioContext = wx.createInnerAudioContext();
-      audioContext.src = audioUrl;
 
-      // 监听可以播放事件
-      audioContext.onCanplay(() => {
-        audioContext.play();
-      });
-
-      // 监听播放完成
-      audioContext.onEnded(() => {
-        setTimeout(() => {
-          try {
-            audioContext.destroy();
-          } catch (e) {}
-          this.setData({ maleAudioContext: null });
-        }, 100);
-      });
-
-      // 监听播放错误
-      audioContext.onError((err) => {
-        console.error('男声播放失败:', err);
-        try {
-          audioContext.destroy();
-        } catch (e) {}
-        this.setData({ maleAudioContext: null });
-        wx.showToast({ title: '播放失败', icon: 'none' });
-      });
-
-      // 延迟播放，确保资源加载完成
-      setTimeout(() => {
-        audioContext.play();
-      }, 100);
-
-      this.setData({
-        maleAudioContext: audioContext,
-        selectedVoice: 'male',
-      });
-    } else {
-      wx.showToast({
-        title: '音频文件未准备好，请稍候再试',
-        icon: 'none'
-      });
-    }
+  playMaleVoice() {
+    this._requestAndPlayVoice('male');
   },
-  playFemaleVoice: function (e) {
-    const audioUrl = this.data.femaleAudioUrl;
-    if (audioUrl) {
-      // 先销毁旧的女声音频上下文
-      if (this.data.femaleAudioContext) {
-        try {
-          this.data.femaleAudioContext.stop();
-          this.data.femaleAudioContext.destroy();
-        } catch (e) {}
-      }
-      const audioContext = wx.createInnerAudioContext();
-      audioContext.src = audioUrl;
 
-      // 监听可以播放事件
-      audioContext.onCanplay(() => {
-        audioContext.play();
-      });
-
-      // 监听播放完成
-      audioContext.onEnded(() => {
-        setTimeout(() => {
-          try {
-            audioContext.destroy();
-          } catch (e) {}
-          this.setData({ femaleAudioContext: null });
-        }, 100);
-      });
-
-      // 监听播放错误
-      audioContext.onError((err) => {
-        console.error('女声播放失败:', err);
-        try {
-          audioContext.destroy();
-        } catch (e) {}
-        this.setData({ femaleAudioContext: null });
-        wx.showToast({ title: '播放失败', icon: 'none' });
-      });
-
-      // 延迟播放，确保资源加载完成
-      setTimeout(() => {
-        audioContext.play();
-      }, 100);
-
-      this.setData({
-        femaleAudioContext: audioContext,
-        selectedVoice: 'female',
-      });
-    } else {
-      wx.showToast({
-        title: '音频文件未准备好，请稍候再试',
-        icon: 'none'
-      });
-    }
+  playFemaleVoice() {
+    this._requestAndPlayVoice('female');
   },
+
+  copyResult() {
+    const text = String(this.data.chatTexts || '').trim();
+    if (!text) {
+      wx.showToast({ title: '暂无可复制的内容', icon: 'none' });
+      return;
+    }
+    wx.setClipboardData({
+      data: text,
+      success: () => {
+        wx.showToast({ title: '已复制到剪贴板', icon: 'success' });
+      }
+    });
+  },
+
   saveToCommonPhrases() {
-    if (!['success', 'demo'].includes(this.data.recognitionState) || !this.data.chatTexts.trim()) {
+    const text = String(this.data.chatTexts || '').trim();
+    if (!['success', 'demo'].includes(this.data.recognitionState) || !text) {
       wx.showToast({ title: '暂无可保存的识别结果', icon: 'none' });
       return;
     }
-    // 保存信息到全局 gifList
-    const app = getApp();
-    const newGifInfo = {
-      thumbPath: this.data.thumbPath,
-      videoPath: this.data.videoPath,
-      translationResult: this.data.chatTexts,
-      maleAudioUrl: this.data.maleAudioUrl,
-      femaleAudioUrl: this.data.femaleAudioUrl
-    };
-    app.globalData.gifList.push(newGifInfo);
-    wx.showToast({
-      title: '已保存至常用语',
-      icon: 'success'
-    });
-    // 返回上一页，如果不存在则返回首页
-    const pages = getCurrentPages();
+    // 持久化写入首页快捷短语共用的 customPhrases 存储（冷重启不丢失）
+    let existing = [];
+    try {
+      const raw = wx.getStorageSync('customPhrases');
+      if (Array.isArray(raw)) existing = raw;
+    } catch (_) {}
+
+    if (existing.some(item => item && item.text === text)) {
+      wx.showToast({ title: '该短语已在常用语中', icon: 'none' });
+      return;
+    }
+    if (existing.length >= 13) {
+      wx.showToast({ title: '自定义常用语已达上限', icon: 'none' });
+      return;
+    }
+
+    const updated = [
+      ...existing,
+      {
+        id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        text: text.slice(0, 40),
+        type: 'daily'
+      }
+    ];
+    wx.setStorageSync('customPhrases', updated);
+    wx.showToast({ title: '已保存至常用语', icon: 'success' });
+
+    const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
     if (pages.length > 1) {
       wx.navigateBack({ delta: 1 });
-    } else {
+    } else if (typeof wx.reLaunch === 'function') {
       wx.reLaunch({ url: '/pages/home/home' });
     }
   },
-  confirmEdit: function (e) {
-    if (this.data.recognitionState !== 'success' || !this.data.chatTexts.trim()) {
-      wx.showToast({ title: '暂无可生成语音的识别结果', icon: 'none' });
-      return;
-    }
-    if (isDemoMode()) {
-      wx.showToast({ title: '演示模式暂不生成语音', icon: 'none' });
-      return;
-    }
-    this.setData({
-      maleAudioUrl: null,
-      femaleAudioUrl: null,
-      selectedVoice: null,
-    });
-    const newText = this.data.chatTexts;
-    // 当确认编辑后，重新生成语音
-    const cleanedText= newText.replace(/[？?]/g,'');
-    this.generateBothVoices(cleanedText);
+
+  confirmEdit() {
+    this._requestAndPlayVoice('female');
   },
-  onChatTextInput: function (e) {
-    const newText = e.detail.value;
+
+  onChatTextInput(e) {
     this.setData({
-      chatTexts : newText
+      chatTexts: e.detail.value
     });
   },
-  onUnload: function () {
+
+  onUnload() {
     this._translationRequestId = (this._translationRequestId || 0) + 1;
-    // 销毁所有音频上下文，防止内存泄漏
-    if (this.data.maleAudioContext) {
-      this.data.maleAudioContext.destroy();
-    }
-    if (this.data.femaleAudioContext) {
-      this.data.femaleAudioContext.destroy();
-    }
-    // 兼容旧代码
-    if (this.data.audioContext) {
-      this.data.audioContext.destroy();
-    }
+    stopSpeaking();
   },
-  goBack: function () {
+
+  goBack() {
     wx.navigateBack({ delta: 1 });
   }
 });

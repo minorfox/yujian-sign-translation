@@ -1,4 +1,4 @@
-<view class="page-full result-page">
+<view class="page-full result-page {{_pageClasses}}">
   <!-- 自定义导航栏 -->
   <view class="custom-nav">
     <view class="status-bar" style="height: {{statusBarHeight}}px;"></view>
@@ -6,50 +6,59 @@
       <view class="nav-back" bindtap="goBack">
         <text class="nav-back-icon">‹</text>
       </view>
-      <text class="nav-title">翻译结果</text>
+      <text class="nav-title">识别结果</text>
       <view class="nav-placeholder"></view>
     </view>
   </view>
 
   <view class="demo-notice" wx:if="{{demoMode}}">演示结果仅用于界面测试，本次视频未上传。</view>
   <view class="demo-notice" wx:else>模型试运行：手语准确率尚未验证，请核对输出。</view>
+
+  <!-- 后端画面提示（如跳过空帧/主体聚焦） -->
+  <view class="warning-notice" wx:if="{{recognitionWarnings.length > 0}}">
+    <text wx:for="{{recognitionWarnings}}" wx:key="*this" class="warning-line">{{item}}</text>
+  </view>
+
   <!-- 进度条 -->
   <view class="progress-wrapper">
     <progress percent="{{progress}}" stroke-width="8" activeColor="#007AFF" backgroundColor="#E3F2FD" show-info="{{false}}"/>
-    <text class="progress-text" wx:if="{{recognitionState === 'processing'}}">正在处理视频</text>
+    <text class="progress-text" wx:if="{{recognitionState === 'processing'}}">正在压缩并处理视频...</text>
     <text class="progress-text done" wx:elif="{{recognitionState === 'success'}}">模型处理完成</text>
     <text class="progress-text" wx:elif="{{recognitionState === 'demo'}}">演示完成，非视频识别结果</text>
     <text class="progress-text" wx:elif="{{recognitionState === 'error'}}">{{recognitionError}}</text>
     <text class="progress-text" wx:else>等待视频</text>
-    <button wx:if="{{recognitionState === 'error'}}" bindtap="callSignLanguageTranslation">重新识别</button>
+    <button class="retry-inline-btn" wx:if="{{recognitionState === 'error'}}" bindtap="callSignLanguageTranslation">重新识别</button>
   </view>
 
   <!-- 主卡片 -->
   <view class="result-card card-shadow">
-    <view class="result-hint">{{convertingText}}</view>
-    <textarea class="result-textarea" placeholder="翻译结果将显示在这里，您可以编辑..." value="{{chatTexts}}" bindinput="onChatTextInput" maxlength="500"/>
+    <view class="result-card-header">
+      <text class="result-hint">{{convertingText}}</text>
+      <text class="copy-link" wx:if="{{chatTexts}}" bindtap="copyResult">复制文本</text>
+    </view>
+    <textarea class="result-textarea" placeholder="识别结果将显示在这里，您可以编辑..." value="{{chatTexts}}" bindinput="onChatTextInput" maxlength="500"/>
 
-    <!-- 语音选择 -->
-    <view class="voice-actions" wx:if="{{!demoMode}}">
-      <view class="voice-btn male {{!maleAudioUrl ? 'disabled' : (selectedVoice === 'male' ? 'active' : '')}}" bindtap="playMaleVoice">
+    <!-- 按需语音朗读（仅在配置启用服务端 TTS 时展示） -->
+    <view class="voice-actions" wx:if="{{!demoMode && serverTtsEnabled}}">
+      <view class="voice-btn male {{selectedVoice === 'male' ? 'active' : ''}}" bindtap="playMaleVoice">
         <image src="/images/male_icon.svg" mode="aspectFit" class="voice-icon-img"/>
-        <text>男声</text>
+        <text>{{synthesizingVoice === 'male' ? '合成中...' : '男声朗读'}}</text>
       </view>
-      <view class="voice-btn female {{!femaleAudioUrl ? 'disabled' : (selectedVoice === 'female' ? 'active' : '')}}" bindtap="playFemaleVoice">
+      <view class="voice-btn female {{selectedVoice === 'female' ? 'active' : ''}}" bindtap="playFemaleVoice">
         <image src="/images/female_icon.svg" mode="aspectFit" class="voice-icon-img"/>
-        <text>女声</text>
+        <text>{{synthesizingVoice === 'female' ? '合成中...' : '女声朗读'}}</text>
       </view>
     </view>
-    <view class="demo-voice-hint" wx:else>连接 TTS 服务后可使用男声和女声朗读</view>
+    <view class="demo-voice-hint" wx:else>{{demoMode ? '演示模式下不调用语音合成服务' : '语音朗读服务暂未启用，可复制文本或保存至常用语'}}</view>
   </view>
 
   <!-- 底部按钮 -->
   <view class="result-footer">
-    <view class="footer-btn btn-secondary press" bindtap="saveToCommonPhrases">
+    <view class="footer-btn secondary press" bindtap="saveToCommonPhrases">
       <text>保存至常用语</text>
     </view>
-    <view class="footer-btn btn-primary press" bindtap="confirmEdit">
-      <text>生成语音</text>
+    <view class="footer-btn primary press" bindtap="{{!demoMode && serverTtsEnabled ? 'confirmEdit' : 'copyResult'}}">
+      <text>{{!demoMode && serverTtsEnabled ? '朗读文本' : '复制结果'}}</text>
     </view>
   </view>
 </view>
