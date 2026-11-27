@@ -1,0 +1,296 @@
+<view class="container">
+  <!-- 自定义导航栏 -->
+  <view class="custom-nav">
+    <view class="status-bar" style="height: {{statusBarHeight}}px;"></view>
+    <view class="nav-bar">
+      <view class="nav-back" bindtap="goBack">
+        <text class="nav-back-icon">‹</text>
+      </view>
+      <text class="nav-title">{{texts.title}}</text>
+      <view class="nav-placeholder"></view>
+    </view>
+  </view>
+
+  <!-- MVP 运行模式 -->
+  <view class="section">
+    <view class="section-title">运行模式</view>
+    <view class="list runtime-list">
+      <view class="list-item">
+        <view class="list-item-left runtime-copy">
+          <text class="icon">◉</text>
+          <view>
+            <text class="label">离线演示模式</text>
+            <text class="runtime-desc">开启后不上传视频，使用内置演示结果</text>
+          </view>
+        </view>
+        <switch checked="{{runtimeConfig.demoMode}}" bindchange="onDemoModeChange" color="#4f806f"/>
+      </view>
+
+      <view class="runtime-fields" wx:if="{{!runtimeConfig.demoMode}}">
+        <text class="runtime-label">手语识别与语音服务</text>
+        <input class="runtime-input" value="{{runtimeConfig.apiBase}}" bindinput="onApiBaseInput" placeholder="https://api.example.com"/>
+        <text class="runtime-label">3D 手语生成服务（选填）</text>
+        <input class="runtime-input" value="{{runtimeConfig.smplBase}}" bindinput="onSmplBaseInput" placeholder="https://sign.example.com"/>
+      </view>
+      <button class="runtime-save" bindtap="saveRuntimeConfig">保存运行配置</button>
+    </view>
+  </view>
+
+  <!-- 通用设置 -->
+  <view class="section">
+    <view class="section-title">{{texts.general}}</view>
+
+    <view class="list">
+      <!-- 语言 -->
+      <view class="list-item" bindtap="showLanguagePicker">
+        <view class="list-item-left">
+          <text class="icon">🌐</text>
+          <text class="label">{{texts.language}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="value">{{languageName}}</text>
+          <text class="arrow">></text>
+        </view>
+      </view>
+
+      <!-- 字体大小 -->
+      <view class="list-item" bindtap="showFontPicker">
+        <view class="list-item-left">
+          <text class="icon">🔤</text>
+          <text class="label">{{texts.fontSize}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="value">{{fontSizeName}}</text>
+          <text class="arrow">></text>
+        </view>
+      </view>
+
+      <!-- 使用模式 -->
+      <view class="list-item" bindtap="showModePicker">
+        <view class="list-item-left">
+          <text class="icon">👤</text>
+          <text class="label">{{texts.mode}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="value">{{modeName}}</text>
+          <text class="arrow">></text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 无障碍 -->
+  <view class="section">
+    <view class="section-title">{{texts.accessibility}}</view>
+
+    <view class="list">
+      <!-- 高对比度 -->
+      <view class="list-item">
+        <view class="list-item-left">
+          <text class="icon">◐</text>
+          <text class="label">{{texts.highContrast}}</text>
+        </view>
+        <view class="list-item-right">
+          <switch checked="{{settings.highContrast}}" bindchange="onHighContrastChange" color="#6da4df"/>
+        </view>
+      </view>
+
+      <!-- 减少动画 -->
+      <view class="list-item">
+        <view class="list-item-left">
+          <text class="icon">✓</text>
+          <text class="label">{{texts.reduceMotion}}</text>
+        </view>
+        <view class="list-item-right">
+          <switch checked="{{settings.reduceMotion}}" bindchange="onReduceMotionChange" color="#6da4df"/>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="section">
+    <view class="section-title">数据与隐私</view>
+    <view class="privacy-note">演示模式不会上传相机或相册内容。真实服务模式下，视频会发送至你配置的服务器进行识别。</view>
+    <button class="clear-data-btn" bindtap="clearLocalData">清除本机记录</button>
+  </view>
+
+  <!-- 个人设置 -->
+  <view class="section" wx:if="{{!mvpMode}}">
+    <view class="section-title">{{texts.personal}}</view>
+
+    <view class="list">
+      <!-- 关于我 -->
+      <view class="list-item" bindtap="openProfile">
+        <view class="list-item-left">
+          <text class="icon">👤</text>
+          <text class="label">{{texts.profile}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="value">{{profileName || texts.notSet}}</text>
+          <text class="arrow">></text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 帮助 -->
+  <view class="section" wx:if="{{!mvpMode}}">
+    <view class="section-title">{{texts.help}}</view>
+
+    <view class="list">
+      <!-- 使用教程 -->
+      <view class="list-item" bindtap="openTutorial">
+        <view class="list-item-left">
+          <text class="icon">📖</text>
+          <text class="label">{{texts.tutorial}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="arrow">></text>
+        </view>
+      </view>
+
+      <!-- 社区工作 -->
+      <view class="list-item" bindtap="openCommunity">
+        <view class="list-item-left">
+          <text class="icon">🏢</text>
+          <text class="label">{{texts.communityWork}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="arrow">></text>
+        </view>
+      </view>
+
+      <!-- 重新进入新手引导 -->
+      <view class="list-item" bindtap="resetOnboarding">
+        <view class="list-item-left">
+          <text class="icon">🔄</text>
+          <text class="label">{{texts.resetOnboarding}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="arrow">></text>
+        </view>
+      </view>
+
+      <!-- 意见反馈 -->
+      <view class="list-item" bindtap="showFeedback">
+        <view class="list-item-left">
+          <text class="icon">💬</text>
+          <text class="label">{{texts.feedback}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="arrow">></text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 关于 -->
+  <view class="section">
+    <view class="section-title">{{texts.about}}</view>
+
+    <view class="list">
+      <!-- 关于语见 -->
+      <view class="list-item" bindtap="showAbout">
+        <view class="list-item-left">
+          <image class="app-logo" src="/images/logo.png" mode="aspectFit"/>
+          <text class="label">{{texts.aboutApp}}</text>
+        </view>
+        <view class="list-item-right">
+          <text class="arrow">></text>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- 语言选择器 -->
+<view class="picker-mask {{showLangPicker ? 'show' : ''}}" bindtap="hideLanguagePicker">
+  <view class="picker-content {{showLangPicker ? 'show' : ''}}" catchtap="preventBubble">
+    <view class="picker-header">
+      <text class="picker-title">{{texts.selectLanguage}}</text>
+      <text class="picker-close" bindtap="hideLanguagePicker">✕</text>
+    </view>
+    <view class="picker-list">
+      <view
+        class="picker-item {{settings.language === item.code ? 'active' : ''}}"
+        wx:for="{{languages}}"
+        wx:key="code"
+        data-code="{{item.code}}"
+        bindtap="selectLanguage"
+      >
+        <text class="picker-item-text">{{item.nativeName}}</text>
+        <text class="picker-item-check" wx:if="{{settings.language === item.code}}">✓</text>
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- 字体大小选择器 -->
+<view class="picker-mask {{showFontPicker ? 'show' : ''}}" bindtap="hideFontPicker">
+  <view class="picker-content {{showFontPicker ? 'show' : ''}}" catchtap="preventBubble">
+    <view class="picker-header">
+      <text class="picker-title">{{texts.selectFontSize}}</text>
+      <text class="picker-close" bindtap="hideFontPicker">✕</text>
+    </view>
+    <view class="picker-list">
+      <view
+        class="picker-item {{settings.fontSize === item.value ? 'active' : ''}}"
+        wx:for="{{fontSizes}}"
+        wx:key="value"
+        data-value="{{item.value}}"
+        bindtap="selectFontSize"
+      >
+        <text class="picker-item-text">{{item.label}}</text>
+        <text class="picker-item-check" wx:if="{{settings.fontSize === item.value}}">✓</text>
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- 使用模式选择器 -->
+<view class="picker-mask {{showModePicker ? 'show' : ''}}" bindtap="hideModePicker">
+  <view class="picker-content {{showModePicker ? 'show' : ''}}" catchtap="preventBubble">
+    <view class="picker-header">
+      <text class="picker-title">{{texts.selectMode}}</text>
+      <text class="picker-close" bindtap="hideModePicker">✕</text>
+    </view>
+    <view class="picker-list">
+      <view
+        class="picker-item {{settings.mode === item.value ? 'active' : ''}}"
+        wx:for="{{modes}}"
+        wx:key="value"
+        data-value="{{item.value}}"
+        bindtap="selectMode"
+      >
+        <text class="picker-item-text">{{item.label}}</text>
+        <text class="picker-item-desc">{{item.desc}}</text>
+        <text class="picker-item-check" wx:if="{{settings.mode === item.value}}">✓</text>
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- 意见反馈弹窗 -->
+<view class="picker-mask {{showFeedbackModal ? 'show' : ''}}" bindtap="hideFeedback">
+  <view class="picker-content feedback-content {{showFeedbackModal ? 'show' : ''}}" catchtap="preventBubble">
+    <view class="picker-header">
+      <text class="picker-title">{{texts.feedbackTitle}}</text>
+      <text class="picker-close" bindtap="hideFeedback">✕</text>
+    </view>
+    <view class="feedback-body">
+      <textarea
+        class="feedback-textarea"
+        placeholder="{{texts.feedbackPlaceholder}}"
+        value="{{feedbackText}}"
+        bindinput="onFeedbackInput"
+        maxlength="500"
+        auto-height
+      />
+      <text class="feedback-counter">{{feedbackText.length || 0}}/500</text>
+    </view>
+    <view class="feedback-actions">
+      <button class="feedback-btn cancel" bindtap="hideFeedback">{{texts.cancel}}</button>
+      <button class="feedback-btn confirm {{!feedbackText ? 'disabled' : ''}}" bindtap="submitFeedback">{{texts.submit}}</button>
+    </view>
+  </view>
+</view>

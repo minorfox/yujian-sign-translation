@@ -1,0 +1,13 @@
+# Torch/torchvision: install the matched CUDA wheels separately from pytorch.org.
+numpy==1.26.4
+transformers==4.40.0
+sentencepiece==0.2.0
+protobuf==4.25.8
+einops==0.8.1
+opencv-python==4.11.0.86
+onnxruntime==1.20.1
+fastapi==0.115.12
+uvicorn==0.34.3
+python-multipart==0.0.22
+httpx==0.28.1
+tqdm==4.67.1

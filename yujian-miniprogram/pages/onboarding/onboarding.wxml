@@ -1,0 +1,79 @@
+<!-- 首次启动引导页面 -->
+<view class="onboarding-page">
+  <!-- 状态栏占位 -->
+  <view class="status-bar" style="height: {{statusBarHeight}}px;"></view>
+
+  <!-- 顶部欢迎区域 -->
+  <view class="welcome-section">
+    <view class="welcome-icon">
+      <image class="welcome-logo" src="/images/logo.png" mode="aspectFit"/>
+    </view>
+    <text class="welcome-title">{{texts.welcomeTitle}}</text>
+    <text class="welcome-subtitle">{{texts.welcomeSubtitle}}</text>
+  </view>
+
+  <!-- 语言选择区域 -->
+  <view class="section">
+    <view class="section-header">
+      <text class="section-title">{{texts.selectLanguage}}</text>
+    </view>
+    <view class="language-selector">
+      <view
+        class="lang-option {{selectedLang === item.code ? 'active' : ''}}"
+        wx:for="{{languages}}"
+        wx:key="code"
+        data-code="{{item.code}}"
+        bindtap="onSelectLanguage"
+      >
+        <text class="lang-name">{{item.name}}</text>
+        <text class="lang-local">{{item.localName}}</text>
+        <view class="check-icon" wx:if="{{selectedLang === item.code}}">
+          <view class="check-dot"></view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 使用模式选择区域 -->
+  <view class="section">
+    <view class="section-header">
+      <text class="section-title">{{texts.selectMode}}</text>
+    </view>
+    <view class="mode-selector">
+      <view
+        class="mode-card {{selectedMode === item.id ? 'active' : ''}}"
+        wx:for="{{modes}}"
+        wx:key="id"
+        data-id="{{item.id}}"
+        bindtap="onSelectMode"
+      >
+        <view class="mode-icon-wrapper" style="background: {{item.iconBg}};">
+          <image class="mode-icon" src="{{item.icon}}" mode="aspectFit"/>
+        </view>
+        <view class="mode-content">
+          <text class="mode-title">{{item.title}}</text>
+          <text class="mode-desc">{{item.description}}</text>
+        </view>
+        <view class="mode-check">
+          <view class="check-circle {{selectedMode === item.id ? 'checked' : ''}}">
+            <view class="check-mark" wx:if="{{selectedMode === item.id}}"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部操作区域 -->
+  <view class="footer-section">
+    <view
+      class="enter-btn {{!selectedLang || !selectedMode ? 'disabled' : ''}}"
+      bindtap="onEnterApp"
+    >
+      <text class="btn-text">{{texts.enterApp}}</text>
+    </view>
+    <text class="footer-hint">{{texts.footerHint}}</text>
+  </view>
+
+  <!-- 安全区域占位 -->
+  <view class="safe-area" style="height: {{safeAreaBottom}}px;"></view>
+</view>

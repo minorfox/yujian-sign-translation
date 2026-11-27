@@ -1,0 +1,96 @@
+{
+  "compileType": "miniprogram",
+  "libVersion": "3.15.0",
+  "workers": false,
+  "packOptions": {
+    "ignore": [
+      {
+        "type": "folder",
+        "value": "test_img"
+      },
+      {
+        "type": "folder",
+        "value": "docs"
+      },
+      {
+        "type": "file",
+        "value": "docs.zip"
+      },
+      {
+        "type": "folder",
+        "value": "subpackage_community"
+      },
+      {
+        "type": "folder",
+        "value": "subpackage_teach"
+      },
+      {
+        "type": "folder",
+        "value": "pages/psychology"
+      },
+      {
+        "type": "folder",
+        "value": "pages/popularization"
+      },
+      {
+        "type": "folder",
+        "value": "pages/get_detail"
+      },
+      {
+        "type": "folder",
+        "value": "pages/settings_profile"
+      },
+      {
+        "type": "folder",
+        "value": "pages/text_result"
+      },
+      {
+        "type": "folder",
+        "value": "components/bear-float"
+      },
+      {
+        "type": "folder",
+        "value": "components/psychology-entry"
+      },
+      {
+        "type": "file",
+        "value": "images/12.mp4"
+      }
+    ],
+    "include": []
+  },
+  "setting": {
+    "coverView": true,
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "enhance": true,
+    "showShadowRootInWxmlPanel": true,
+    "packNpmRelationList": [],
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    },
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "packNpmManually": false,
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false,
+    "swc": false,
+    "disableSWC": true
+  },
+  "condition": {},
+  "editorSetting": {
+    "tabIndent": "auto",
+    "tabSize": 2
+  },
+  "appid": "touristappid",
+  "_comment": "开源仓库默认使用 touristappid；打包体验版或正式版前请替换为正式小程序 AppID",
+  "simulatorPluginLibVersion": {}
+}

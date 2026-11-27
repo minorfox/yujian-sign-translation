@@ -1,0 +1,77 @@
+/* ===== 手语科普：清新知识设计 ===== */
+
+.popularization-container {
+  min-height: 100vh;
+  background: var(--bg-primary);
+  padding-top: 100rpx;
+}
+
+.back-button {
+  position: fixed;
+  top: calc(20rpx + env(safe-area-inset-top));
+  left: var(--space-4);
+  z-index: 100;
+  width: 72rpx;
+  height: 72rpx;
+  background: var(--bg-elevated);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+  border: 2rpx solid var(--bg-tertiary);
+}
+
+.back-button:active {
+  background: var(--bg-secondary);
+}
+
+.content-scroll {
+  min-height: 100vh;
+  padding: var(--space-3) 0 var(--space-6);
+}
+
+.content-wrapper {
+  max-width: 720rpx;
+  margin: 0 auto;
+  width: calc(100% - 64rpx);
+  padding: 0 var(--space-5);
+  box-sizing: border-box;
+}
+
+.section-card {
+  width: 100%;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  margin-bottom: var(--space-4);
+  box-shadow: var(--shadow-sm);
+  border: 2rpx solid var(--bg-tertiary);
+  box-sizing: border-box;
+}
+
+.section-header {
+  background: var(--brand-soft);
+  padding: var(--space-4) var(--space-5);
+  font-size: var(--font-lg);
+  font-weight: 700;
+  color: var(--text-primary);
+  border-bottom: 2rpx solid var(--bg-tertiary);
+}
+
+.section-content {
+  padding: var(--space-5);
+  font-size: var(--font-base);
+  line-height: 1.8;
+  color: var(--text-secondary);
+  word-break: break-all;
+  white-space: normal;
+  font-weight: 500;
+}
+
+/* ===== 无障碍样式 ===== */
+@media (prefers-contrast: high) {
+  .section-card {
+    border: 4rpx solid var(--text-primary);
+  }
+}

@@ -1,0 +1,295 @@
+<view class="page-full home-page" style="{{fontStyleVars}}">
+  <!-- 状态栏占位 -->
+  <view class="status-bar" style="height: {{statusBarHeight}}px;"></view>
+
+  <!-- 顶部栏：胶囊模式切换 + 设置按钮 -->
+  <view class="home-header">
+    <view class="header-left">
+      <image class="brand-logo" src="/images/logo.png" mode="aspectFit"/>
+      <view class="brand-text">语见</view>
+    </view>
+    <view class="header-center">
+    <!-- 胶囊模式切换器 -->
+      <view class="mode-switcher" bindtap="switchMode">
+        <view class="mode-option {{mode === 'normal' ? 'active' : ''}}">
+          <text>{{texts.normalMode}}</text>
+        </view>
+        <view class="mode-option {{mode === 'deaf' ? 'active' : ''}}">
+          <text>{{texts.deafMode}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="header-right">
+      <view class="settings-capsule press" bindtap="navigateToSettings" aria-label="{{texts.settings}}">
+        <image src="/icons/setting.svg" class="settings-icon" mode="aspectFit"/>
+        <text class="settings-text">{{texts.settings}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="mvp-mode-banner {{demoMode ? 'demo' : 'service'}}">
+    <view class="mvp-mode-dot"></view>
+    <text>{{demoMode ? '离线演示模式 · 不上传媒体' : '服务模式 · 媒体将发送至已配置服务器'}}</text>
+  </view>
+
+  <!-- 内容区：swiper 实现左右滑动切换 -->
+  <!-- index 0 = 听障版，index 1 = 普通版 -->
+  <swiper
+    class="home-swiper"
+    current="{{swiperIndex}}"
+    bindchange="onSwiperChange"
+    duration="300"
+    easing-function="easeInOutCubic"
+  >
+
+    <!-- ===== swiper-item[0]：听障版 ===== -->
+    <swiper-item class="swiper-page">
+      <scroll-view class="swiper-scroll" scroll-y enhanced bounces>
+        <view class="home-body-inner">
+
+          <!-- 当前输出显示区域 -->
+          <view class="deaf-output-area">
+            <view class="output-card">
+              <text class="output-label">{{texts.currentOutput}}</text>
+              <text wx:if="{{recognitionState === 'processing'}}">正在处理视频</text>
+              <text wx:if="{{recognitionState === 'demo'}}">演示结果，非视频识别结果</text>
+              <view wx:if="{{recognitionState === 'error'}}">
+                <text>{{recognitionError}}</text>
+                <button bindtap="retryRecognition">重新识别</button>
+              </view>
+              <text class="output-text {{currentOutput ? 'has-content' : ''}}">{{currentOutput || texts.outputHint}}</text>
+            </view>
+          </view>
+
+          <!-- 输入框区域 -->
+          <view class="deaf-input-area-compact">
+            <view class="input-wrapper">
+              <input
+                class="deaf-input"
+                placeholder="{{texts.inputPlaceholder}}"
+                placeholder-class="input-placeholder"
+                value="{{inputText}}"
+                bindinput="onInputChange"
+                maxlength="200"
+                aria-label="{{texts.type}}"
+              />
+            </view>
+          </view>
+
+          <!-- 大号拍摄/播放按钮区域 -->
+          <view class="deaf-actions-area">
+            <view class="deaf-actions-row">
+              <button class="deaf-big-btn camera-big-btn press" bindtap="openCameraForDeaf" aria-label="{{texts.shoot}}">
+                <view class="big-btn-icon-wrap">
+                  <image src="/icons/camera.svg" mode="aspectFit" class="big-btn-icon"/>
+                </view>
+                <text class="big-btn-text">{{texts.shoot}}</text>
+              </button>
+              <button class="deaf-big-btn tts-big-btn press {{rippleActive ? 'ripple' : ''}}" bindtap="playDeafTTS" aria-label="{{texts.play}}">
+                <view class="big-btn-icon-wrap">
+                  <image src="/icons/volume.svg" mode="aspectFit" class="big-btn-icon"/>
+                </view>
+                <text class="big-btn-text">{{texts.play}}</text>
+              </button>
+            </view>
+          </view>
+
+          <!-- 心理健康入口 -->
+          <view class="psychology-entry-section" wx:if="{{!mvpMode}}">
+            <view class="psychology-entry-card press" bindtap="navigateToPsychology">
+              <text class="psychology-entry-icon">💚</text>
+              <view class="psychology-entry-text">
+                <text class="psychology-entry-title">{{texts.psychologyTitle}}</text>
+                <text class="psychology-entry-desc">{{texts.psychologyDesc}}</text>
+              </view>
+              <text class="psychology-entry-arrow">›</text>
+            </view>
+          </view>
+
+          <!-- 快捷短语按钮网格 -->
+          <view class="deaf-quick-phrases">
+            <view class="phrase-grid">
+              <block wx:for="{{quickPhrases}}" wx:key="id">
+                <button
+                  class="btn-capsule {{item.type === 'urgent' ? 'btn-urgent' : (item.type === 'biz' ? 'btn-biz' : 'btn-daily')}} press {{isEditingPhrases ? 'editing' : ''}} {{item.needScroll ? 'has-scroll' : ''}}"
+                  bindtap="{{isEditingPhrases ? 'deleteQuickPhrase' : 'selectQuickPhrase'}}"
+                  data-phrase="{{item.text}}"
+                  data-type="{{item.type}}"
+                  data-index="{{index}}"
+                  aria-label="{{item.text}}"
+                >
+                  <view class="btn-text-wrapper">
+                    <text class="btn-text {{item.needScroll ? 'scroll-text' : ''}}">{{isEditingPhrases ? '× ' : ''}}{{item.text}}</text>
+                  </view>
+                </button>
+              </block>
+              <button class="btn-capsule btn-add-phrase press" bindtap="showAddPhraseModal" wx:if="{{!isEditingPhrases}}">
+                <text class="btn-text">+</text>
+              </button>
+            </view>
+            <view class="phrase-edit-bar">
+              <text class="edit-hint" wx:if="{{isEditingPhrases}}">点击删除快捷短语</text>
+              <button class="edit-toggle-btn press" bindtap="toggleEditPhrases">
+                <text>{{isEditingPhrases ? '完成' : '管理'}}</text>
+              </button>
+            </view>
+          </view>
+
+        </view>
+      </scroll-view>
+    </swiper-item>
+
+    <!-- ===== swiper-item[1]：普通版 ===== -->
+    <swiper-item class="swiper-page">
+      <scroll-view class="swiper-scroll" scroll-y enhanced bounces>
+        <view class="home-body-inner">
+
+          <!-- 文本输入 + 生成手语区域 -->
+          <view class="normal-main card">
+            <text class="text-secondary normal-main-hint">{{texts.normalHint}}</text>
+            <text class="text-caption text-tertiary normal-main-sub">{{texts.normalSubHint}}</text>
+            <textarea
+              class="normal-textarea"
+              placeholder="{{texts.inputPlaceholder}}"
+              value="{{inputText}}"
+              bindinput="onInputChange"
+              maxlength="200"
+            />
+            <view class="normal-actions">
+              <button class="btn-capsule btn-brand press" bindtap="generateSignLanguage">
+                <image src="/icons/hand.svg" mode="aspectFit" class="btn-icon"/>
+                <text>{{texts.generateSign}}</text>
+              </button>
+            </view>
+          </view>
+
+          <view class="normal-secondary">
+            <view class="secondary-card card press" bindtap="openCamera">
+              <text class="card-title text-body">{{texts.signRecognition}}</text>
+              <text class="card-desc text-caption text-secondary">{{texts.signRecognitionDesc}}</text>
+              <view class="card-badge camera-badge">
+                <image src="/icons/camera.svg" mode="aspectFit" class="icon-small"/>
+              </view>
+            </view>
+            <view class="secondary-card card press" bindtap="openPopularization" wx:if="{{!mvpMode}}">
+              <text class="card-title text-body">{{texts.popularization}}</text>
+              <text class="card-desc text-caption text-secondary">{{texts.popularizationDesc}}</text>
+              <view class="card-badge learn-badge">
+                <image src="/icons/book.svg" mode="aspectFit" class="icon-small"/>
+              </view>
+            </view>
+          </view>
+
+          <!-- 正圆语音按钮区域 -->
+          <view class="normal-record-area" wx:if="{{!mvpMode}}">
+            <view class="record-wrapper">
+              <button
+                class="voice-btn {{isRecording ? 'recording' : ''}} press"
+                bindtouchstart="startRecording"
+                bindtouchend="stopRecording"
+                aria-label="{{texts.holdToSpeak}}"
+              >
+                <image src="/icons/mic.svg" mode="aspectFit" class="voice-icon"/>
+              </button>
+              <text class="record-hint">{{isRecording ? texts.releaseToSend : texts.holdToSpeak}}</text>
+            </view>
+          </view>
+
+          <!-- 底部功能按钮 -->
+          <view class="normal-bottom-actions">
+            <button class="bottom-btn press" bindtap="showQuickPhrases" aria-label="{{texts.quickPhrases}}">
+              <image src="/icons/message.svg" mode="aspectFit" class="btn-icon"/>
+              <text>{{texts.quickPhrases}}</text>
+            </button>
+            <button class="bottom-btn press" bindtap="openKeyboard" aria-label="{{texts.type}}">
+              <image src="/icons/keyboard.svg" mode="aspectFit" class="btn-icon"/>
+              <text>{{texts.type}}</text>
+            </button>
+            <button class="bottom-btn psychology-btn press" bindtap="navigateToPsychology" wx:if="{{!mvpMode}}">
+              <text class="psychology-btn-icon">💚</text>
+              <text>{{texts.psychologyBtn}}</text>
+            </button>
+          </view>
+
+        </view>
+      </scroll-view>
+    </swiper-item>
+
+  </swiper>
+
+  <!-- 常用语弹窗 -->
+  <view class="modal-mask" wx:if="{{showPhraseModal}}" bindtap="hidePhraseModal"></view>
+  <view class="phrase-modal {{showPhraseModal ? 'show' : ''}}" wx:if="{{showPhraseModal}}">
+    <view class="modal-title">{{texts.phrasesTitle}}</view>
+    <view class="phrase-list">
+      <block wx:for="{{quickPhrases}}" wx:key="id">
+        <view class="phrase-item press" bindtap="usePhrase" data-phrase="{{item.text}}">{{item.text}}</view>
+      </block>
+    </view>
+    <button class="modal-close" bindtap="hidePhraseModal">{{texts.close}}</button>
+  </view>
+
+  <!-- 键盘输入弹窗 -->
+  <view class="modal-mask" wx:if="{{showKeyboardModal}}" bindtap="hideKeyboardModal"></view>
+  <view class="keyboard-modal {{showKeyboardModal ? 'show' : ''}}" wx:if="{{showKeyboardModal}}">
+    <view class="modal-title">{{texts.keyboardTitle}}</view>
+    <textarea
+      class="keyboard-textarea"
+      placeholder="{{texts.inputPlaceholder}}"
+      value="{{keyboardInput}}"
+      bindinput="onKeyboardInput"
+      maxlength="200"
+    />
+    <view class="modal-actions">
+      <button class="modal-btn cancel" bindtap="hideKeyboardModal">{{texts.cancel}}</button>
+      <button class="modal-btn confirm" bindtap="sendKeyboardText">{{texts.send}}</button>
+    </view>
+  </view>
+
+  <!-- 添加自定义快捷短语弹窗 -->
+  <view class="modal-mask" wx:if="{{showAddPhraseModal}}" bindtap="hideAddPhraseModal"></view>
+  <view class="phrase-add-modal {{showAddPhraseModal ? 'show' : ''}}" wx:if="{{showAddPhraseModal}}">
+    <view class="modal-title">添加常用语</view>
+    <input
+      class="phrase-add-input"
+      placeholder="输入常用语..."
+      value="{{newPhraseText}}"
+      bindinput="onNewPhraseInput"
+      maxlength="20"
+    />
+    <view class="phrase-type-selector">
+      <text class="type-label">类型：</text>
+      <view class="type-options">
+        <view
+          wx:for="{{phraseTypes}}"
+          wx:key="value"
+          class="type-option {{selectedPhraseType === item.value ? 'active' : ''}}"
+          bindtap="selectPhraseType"
+          data-value="{{item.value}}"
+        >
+          {{item.label}}
+        </view>
+      </view>
+    </view>
+    <view class="modal-actions">
+      <button class="modal-btn cancel" bindtap="hideAddPhraseModal">取消</button>
+      <button class="modal-btn confirm" bindtap="addCustomPhrase">添加</button>
+    </view>
+  </view>
+
+  <!-- SMPL 手语动画查看器 -->
+  <view class="viewer-fullscreen" wx:if="{{showViewer}}">
+    <smpl-viewer
+      text="{{viewerText}}"
+      videoUrl="{{viewerVideoUrl}}"
+      taskId="{{viewerTaskId}}"
+      smplBase="{{SMPL_BASE}}"
+      endpoints="{{ENDPOINTS}}"
+      demoMode="{{demoMode}}"
+      bind:close="closeViewer"
+      bind:complete="onSmplComplete"
+      bind:cancel="onSmplCancel"
+    />
+  </view>
+
+</view>

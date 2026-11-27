@@ -1,0 +1,14 @@
+{
+  "name": "yujian-miniprogram",
+  "version": "1.0.0",
+  "private": true,
+  "description": "语见微信小程序 MVP",
+  "main": "app.js",
+  "scripts": {
+    "check": "node scripts/check-project.js",
+    "test": "node scripts/audit-baseline.js && node scripts/check-recognition.js"
+  },
+  "dependencies": {
+    "threejs-miniprogram": "^0.0.8"
+  }
+}

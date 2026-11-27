@@ -1,0 +1,93 @@
+# ============================================================
+# Local archives, caches, and tool settings (never commit)
+# ============================================================
+手语翻译计设省赛/
+.npm-cache/
+.agents/
+.claude/
+**/.claude/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ============================================================
+# Model weights, datasets & media assets (never commit)
+# ============================================================
+pretrained_weight/
+**/pretrained_weight/
+*.pth
+*.pt
+*.ckpt
+*.onnx
+*.safetensors
+*.bin
+*.pkl
+*.npz
+*.npy
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.flv
+*.wmv
+*.wav
+*.mp3
+*.zip
+*.tar
+*.gz
+*.7z
+
+# ============================================================
+# Artifacts: track markdown evaluation reports only
+# ============================================================
+artifacts/*
+!artifacts/*.md
+!artifacts/*/
+artifacts/*/*
+!artifacts/*/*.md
+
+# ============================================================
+# Python / Backend runtime & generated files
+# ============================================================
+.venv/
+**/.venv/
+.wheelhouse/
+**/.wheelhouse/
+tts_env/
+**/tts_env/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+yujian-backend-workcopy/server.pid
+yujian-backend-workcopy/*.log
+yujian-backend-workcopy/EOF
+yujian-backend-workcopy/runtime-verification.json
+yujian-backend-workcopy/tcp-verification.json
+yujian-backend-workcopy/speaker/
+yujian-backend-workcopy/static/
+yujian-backend-workcopy/EmoLLM/
+yujian-backend-workcopy/data/
+yujian-backend-workcopy/out/
+yujian-backend-workcopy/backup/
+yujian-backend-workcopy/log/
+yujian-backend-workcopy/wandb/
+
+# ============================================================
+# Node / WeChat Mini Program / Expo App generated & local files
+# ============================================================
+node_modules/
+**/node_modules/
+yujian-miniprogram/project.private.config.json
+yujian-miniprogram/miniprogram_npm/
+yujian-miniprogram/docs.zip
+yujian-miniprogram/docs/*.pdf
+yujian-app/.expo/
+yujian-app/dist/
+yujian-app/dist-android/
+.env
+.env.*
+!.env.example
+*.log

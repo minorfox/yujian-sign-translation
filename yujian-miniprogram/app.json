@@ -1,0 +1,19 @@
+{
+  "pages": [
+    "pages/onboarding/onboarding",
+    "pages/home/home",
+    "pages/camera/camera",
+    "pages/analysis_result/analysis_result",
+    "pages/settings/settings"
+  ],
+  "window": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "语见",
+    "navigationBarBackgroundColor": "#FDFBF8",
+    "backgroundColor": "#FDFBF8"
+  },
+  "style": "v2",
+  "componentFramework": "exparser",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}
